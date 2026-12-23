@@ -154,6 +154,8 @@ namespace StoryMaker.UI
 
         // ---- Toasts ----
 
+        public static void ClearToasts() => layer.Q("toasts")?.Clear();
+
         public static void Toast(string text, string icon = "info")
         {
             if (layer == null) return;

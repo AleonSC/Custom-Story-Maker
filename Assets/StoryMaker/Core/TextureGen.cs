@@ -60,8 +60,8 @@ namespace StoryMaker
             {
                 case "Grass":
                 {
-                    float a = Fbm(u, v, 6, 3, 1), b = MathX.TileNoise(u * 90, v * 45, 45 * 2, 2) * 0.5f + MathX.TileNoise(u * 60, v * 128, 128, 3) * 0.5f;
-                    bump = 3; return (0.62f + 0.3f * a + 0.28f * (b - 0.5f), b, Color.Lerp(new Color(1, 0.98f, 0.82f), new Color(0.88f, 1, 0.9f), a));
+                    float a = Fbm(u, v, 11, 3, 1), b = MathX.TileNoise(u * 90, v * 45, 45 * 2, 2) * 0.5f + MathX.TileNoise(u * 60, v * 128, 128, 3) * 0.5f;
+                    bump = 3; return (0.72f + 0.13f * a + 0.28f * (b - 0.5f), b, Color.Lerp(new Color(0.98f, 0.99f, 0.86f), new Color(0.92f, 1, 0.9f), a));
                 }
                 case "Dirt": { float a = Fbm(u, v, 5, 5, 11), s = Mathf.Max(0, MathX.TileNoise(u * 40, v * 40, 40, 12) - 0.8f) * 3; bump = 5; return (0.58f + 0.42f * a + s * 0.2f, a + s * 0.4f, w); }
                 case "Sand": { float r = 0.5f + 0.5f * Mathf.Sin((v * 10 + 0.6f * Fbm(u, v, 4, 2, 21)) * 2 * Mathf.PI), g = MathX.TileNoise(u * 128, v * 128, 128, 22); bump = 1.4f; return (0.82f + 0.08f * r + 0.1f * g, r * 0.6f + g * 0.3f, w); }

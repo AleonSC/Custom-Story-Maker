@@ -144,7 +144,7 @@ namespace StoryMaker
             foreach (float s in new[] { 1f, -1f })
             {
                 var aim = eyes + Vector3.down * (shoulder ? 0.06f : 0.05f) * size;
-                var pos = shoulder ? listener.Eyes - toward * 0.75f + side * (0.42f * s) + Vector3.up * 0.1f : eyes + toward * (1.05f * size) + side * (0.42f * s * size) + Vector3.down * 0.02f;
+                var pos = shoulder ? listener.Eyes + toward * 0.75f + side * (0.42f * s) + Vector3.up * 0.1f : eyes + toward * (1.05f * size) + side * (0.42f * s * size) + Vector3.down * 0.02f;
                 float want = Vector3.Distance(aim, pos), clear = want;
                 if (Physics.SphereCast(aim, 0.1f, (pos - aim).normalized, out var hit, want, Looks.SolidMask, QueryTriggerInteraction.Ignore)) clear = hit.distance;
                 if (clear / want <= bestClear + 0.01f) continue;

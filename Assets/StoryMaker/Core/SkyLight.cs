@@ -32,15 +32,15 @@ namespace StoryMaker
             s.zenith = L(L(C("#070B1C"), C("#3C7BC6"), day), C("#50588F"), dusk * 0.7f);
             s.horizon = L(L(C("#18223F"), C("#C2DBEC"), day), C("#F4A469"), dusk * 0.85f);
             s.below = L(L(C("#0C101D"), C("#8C948F"), day), C("#7A5A4C"), dusk * 0.5f);
-            s.ambientSky = L(L(C("#26335C"), C("#9DBBE0"), day), C("#9A8FB0"), dusk * 0.5f);
-            s.ambientSide = L(L(C("#1D2746"), C("#98A3AC"), day), C("#B98C74"), dusk * 0.5f);
-            s.ambientGround = L(C("#10141F"), C("#66625A"), day);
+            s.ambientSky = L(L(C("#5A6A98"), C("#A3BFE2"), day), C("#B7A6BE"), dusk * 0.6f);
+            s.ambientSide = L(L(C("#48547E"), C("#9EA8B0"), day), C("#C79A80"), dusk * 0.6f);
+            s.ambientGround = L(C("#2C3246"), C("#6E6A61"), day);
             s.zenith = Mix(s.zenith, env.skyTint); s.horizon = Mix(s.horizon, env.skyTint); s.ambientSky = Mix(s.ambientSky, env.skyTint);
 
             // Heavy cloud flattens everything towards grey.
             var grey = L(C("#0B0F1A"), C("#8E99A6"), day);
             s.zenith = L(s.zenith, grey, overcast * 0.85f); s.horizon = L(s.horizon, L(grey, Color.white, 0.12f * day), overcast * 0.8f);
-            s.ambientSky = L(s.ambientSky, L(grey, C("#26335C"), 1 - day), overcast * 0.5f);
+            s.ambientSky = L(s.ambientSky, L(grey, C("#525F84"), 1 - day), overcast * 0.5f);
             s.clouds = Mathf.Clamp01(env.clouds + overcast * (1.05f - env.clouds));
             s.cloud = L(L(L(C("#1C2338"), Color.white, day), C("#FFC9A3"), dusk * 0.7f), L(C("#0E121C"), C("#7D8792"), day), overcast * 0.8f);
             s.stars = Mathf.Clamp01(1f - day * 1.6f) * (1 - overcast);

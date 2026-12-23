@@ -134,7 +134,7 @@ namespace StoryMaker
             talk.trigger.prompt = "Talk";
             o.Add(talk);
 
-            var search = Trigger("Search the crate", TriggerWhen.Interact, V(10.4f, 0.8f, 2.2f), V(2.6f, 1.8f, 2.6f),
+            var search = Trigger("Search the crate", TriggerWhen.Interact, V(10.3f, 1, 2.1f), V(3.8f, 2.2f, 3.8f),
                 Do("anim", "who", ActionCatalog.Player, "anim", "Pick up", "seconds", "1.6", "wait", "yes"),
                 Do("move", "what", crate.id, "by", "0.9 0 0.6", "seconds", "0.8"),
                 Do("show", "what", keyObj.id, "style", "Pop in"),
@@ -173,18 +173,18 @@ namespace StoryMaker
             for (int i = 0; i < 12; i++)
             {
                 float a = i * 30; var p = MathX.Euler(0, a, 0) * V(0, 1.7f, 5.8f);
-                o.Add(Shape(i % 3 == 0 ? "Wall with window" : "Wall", p, V(3.2f, 3.4f, 0.25f), "#D8D0C0", "Bricks", V(0, a, 0)));
+                o.Add(Shape(i % 3 == 1 ? "Wall with window" : "Wall", p, V(3.2f, 3.4f, 0.25f), "#D8D0C0", "Bricks", V(0, a, 0)));
             }
             o.Add(Shape("Cone", V(0, 4.6f, 0), V(13, 2.4f, 13), "#8C4A3A", "Shingles", default, "", "Roof"));
             var lampBase = Group("Great lamp", V(0, 0.1f, 1)); o.Add(lampBase);
             o.Add(Shape("Cylinder", V(0, 0.4f, 0), V(1.8f, 0.8f, 1.8f), "#4A4D52", "Metal", default, lampBase.id).Shiny(0.6f, 0.7f));
             var glass = Shape("Crystal", V(0, 1.6f, 0), V(1.1f, 1.7f, 1.1f), "#BFE3F0", "Plain", default, lampBase.id, "Lamp glass").Shiny(0.95f).Glow(0.05f); o.Add(glass);
             var beam = Make.Light(V(0, 2.2f, 0), "#FFE9B0", 0, 16, lampBase.id); beam.name = "Lamp light"; o.Add(beam);
-            o.Add(Make.Light(V(-3.4f, 2.4f, -2.6f), "#7FA8D9", 2.2f, 9));
+            o.Add(Make.Light(V(-3.2f, 2.6f, -1.8f), "#9CC0F0", 5, 11)); o.Add(Make.Light(V(3.3f, 1.9f, -2.4f), "#FFB469", 4, 8));
             SetPieces.AddTo(o, "Crate", V(-3.6f, 0.1f, 2.6f), 20); SetPieces.AddTo(o, "Barrel", V(3.7f, 0.1f, 2.7f)); SetPieces.AddTo(o, "Bookshelf", V(4.5f, 0.1f, -1.4f), -90);
 
             var tobin = Actor(tobinDef, "Tobin", V(2.2f, 0.1f, 1.8f), 215).Hidden(); tobin.actor.expression = "Scared"; o.Add(tobin);
-            var shot = Cam("Tobin shot", V(-0.6f, 1.7f, -1.9f), V(4, 38, 0), 40); o.Add(shot);
+            var shot = Cam("Tobin shot", V(0.9f, 1.65f, -2.3f), V(4, 18, 0), 38); o.Add(shot);
 
             o.Add(Trigger("Something moves", TriggerWhen.PlayerEnters, V(0, 1, -1.4f), V(7, 2, 1.6f),
                 Do("sound", "sound", "Thunder"),

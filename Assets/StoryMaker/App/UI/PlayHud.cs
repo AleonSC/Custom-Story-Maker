@@ -126,7 +126,7 @@ namespace StoryMaker.UI
         }
 
         public bool OverlayOpen => over.childCount > 0;
-        public void CloseOverlay() { over.Clear(); over.pickingMode = PickingMode.Ignore; over.RemoveFromClassList("shade-on"); }
+        public void CloseOverlay() { over.Clear(); over.pickingMode = PickingMode.Ignore; over.RemoveFromClassList("shade-on"); over.RemoveFromClassList("end-shade"); }
 
         public void Pause(string story, List<(ItemDef item, int count)> items, float volume, Action<float> setVolume, float look, Action<float> setLook, bool testing, Action resume, Action restart, Action leave)
         {
@@ -146,7 +146,7 @@ namespace StoryMaker.UI
         public void Ending(string name, string text, string mood, int found, int total, bool testing, Action again, Action leave)
         {
             CloseOverlay();
-            over.pickingMode = PickingMode.Position;
+            over.pickingMode = PickingMode.Position; over.AddToClassList("end-shade");
             over.Add(Ui.Box("ending " + mood.ToLowerInvariant(), Ui.Text(mood == "Neutral" ? "Ending" : mood + " ending", "ending-kind"), Ui.Text(name, "ending-name wrap"), Ui.Text(text, "ending-text wrap"),
                 total > 1 ? Ui.Text(found + " of " + total + " endings found", "dim ending-count") : null,
                 Ui.Box("ending-buttons", Ui.Btn("Play again", "loop", again, "primary large"), Ui.Btn(testing ? "Back to the editor" : "Main menu", "exit", leave, "large"))));

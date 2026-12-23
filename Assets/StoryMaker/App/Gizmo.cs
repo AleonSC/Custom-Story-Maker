@@ -63,7 +63,7 @@ namespace StoryMaker
         // ---- Handle shapes; every one points along +Y ----
 
         Mesh Keep(MeshData d) { d.uv.Clear(); var m = Looks.ToMesh(d, "Handle"); meshes.Add(m); return m; }
-        static MeshData Join(MeshData a, MeshData b) => a.Append(b, Vector3.zero);
+        static MeshData Join(MeshData a, MeshData b) { a.n.AddRange(b.n); return a.Append(b, Vector3.zero); }
 
         static MeshData Turned(float r0, float y0, float r1, float y1)
         {

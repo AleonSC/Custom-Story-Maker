@@ -15,7 +15,7 @@ namespace StoryMaker
         Camera cam;
         VisualElement root;
         // Whatever is on screen right now; the editor stays in the background while its story is tested or a character is edited.
-        MenuScreen menu; World backdrop; float backdropTurn = 200f;
+        MenuScreen menu; World backdrop; float backdropTime;
         EditorView editor;
         CharacterStage stage;
         PlaySession session; Func<PlaySession> again;
@@ -132,7 +132,7 @@ namespace StoryMaker
 
         void StartPlaying(Story s, PlaySession.Options o)
         {
-            Popups.CloseAll(); Panel.StopTyping();
+            Popups.CloseAll(); Popups.ClearToasts(); Panel.StopTyping();
             o.leave = StopPlaying;
             o.restart = () => { EndSession(); session = again(); };
             again = () =>
@@ -177,9 +177,9 @@ namespace StoryMaker
             }
             else if (backdrop != null)
             {
-                backdropTurn += dt * 2.2f;
-                var look = Quaternion.Euler(13f, backdropTurn, 0);
-                cam.transform.SetPositionAndRotation(new Vector3(0, 1.6f, 0) - look * Vector3.forward * 17f, look);
+                backdropTime += dt;                                              // drift slowly from side to side in front of the lighthouse
+                var look = Quaternion.Euler(9f, 14f + Mathf.Sin(backdropTime * 0.07f) * 24f, 0);
+                cam.transform.SetPositionAndRotation(new Vector3(1f, 2.4f, 2f) - look * Vector3.forward * 17f, look);
                 backdrop.Tick(dt, cam.transform.position);
                 if (Keys.Down(UnityEngine.InputSystem.Key.Escape) && Popups.AnyOpen) Popups.CloseTop();
             }

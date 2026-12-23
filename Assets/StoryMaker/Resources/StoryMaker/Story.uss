@@ -367,6 +367,7 @@
 .pause > .dim { margin-bottom: 18px; }
 .pause-title { font-size: 26px; -unity-font-style: bold; }
 .pause-item { flex-direction: row; align-items: center; margin-bottom: 7px; }
+.end-shade { background-color: rgba(8, 9, 13, 0.7); }
 .ending { align-items: center; max-width: 700px; }
 .ending-kind { font-size: 16px; color: #C3CAD7; margin-bottom: 6px; }
 .ending.good .ending-kind { color: #8BE3AE; } .ending.bad .ending-kind { color: #F08A80; } .ending.secret .ending-kind { color: #C0A8FF; }
