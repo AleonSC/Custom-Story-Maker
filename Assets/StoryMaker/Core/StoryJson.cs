@@ -190,7 +190,7 @@ namespace StoryMaker
             {
                 var v = (Vector3)value;
                 w.WriteStartArray();
-                w.WriteValue(Math.Round(v.x, 4)); w.WriteValue(Math.Round(v.y, 4)); w.WriteValue(Math.Round(v.z, 4));
+                for (int i = 0; i < 3; i++) w.WriteValue(Math.Round(v[i], 4) + 0.0);     // + 0 turns -0 into 0
                 w.WriteEndArray();
             }
             public override object ReadJson(JsonReader r, Type t, object existing, JsonSerializer s)

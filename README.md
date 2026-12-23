@@ -1,0 +1,53 @@
+# Custom Story Maker
+
+Build a 3D place, fill it with people, decide what happens, then play it. Everything is made inside the running app.
+
+## Start
+
+1. Open the project in **Unity 6000.7.1f1** (Unity 6.7).
+2. Press **Play** (or `F9`).
+3. Pick **Start from the sample** to see a finished story, or **New story**.
+
+To make a standalone app: **Story Maker > Build for this computer...**
+
+## What you can make
+
+| | |
+|---|---|
+| **Buildings** | Shapes, walls with doors and windows, roofs, stairs, ready-made set pieces. Group shapes and save them as your own pieces. |
+| **Characters** | Male and female base. Sliders, hair, clothes, colours, plus any shape stuck to any body part. |
+| **Triggers** | Areas that run steps when the player walks in, leaves or presses E. Also timers, scene starts and conditions. |
+| **Steps** | Dialogue, animations, characters appearing, spawning, moving, camera shots, weather, sounds, items and more. |
+| **Choices** | Any number per dialogue. Each runs its own steps, can set off another trigger, and can have conditions. |
+| **Extras** | Several scenes, variables, items, objectives, multiple endings, share codes, undo, autosave. |
+
+## Controls
+
+| Building | |
+|---|---|
+| Look / fly | Right-drag / right-drag + `WASD` |
+| Move, rotate, scale | `W` `E` `R` |
+| Place several | Hold `Shift` while clicking |
+| Turn while placing | `R` |
+| Group / ungroup | `Ctrl+G` / `Ctrl+Shift+G` |
+| Edit one part of a group | Double-click it |
+| Play from start / from here | `F5` / `F6` |
+
+| Playing | |
+|---|---|
+| Move, run, jump | `WASD`, `Shift`, `Space` |
+| Use | `E` |
+| First / third person | `V` |
+| Pause | `Esc` |
+
+Gamepads work while playing.
+
+## Code
+
+`Assets/StoryMaker/`
+
+- `Core`: story data, logic, meshes, sounds. No scene objects, covered by the tests.
+- `App`: the 3D world, play mode, editor tools and interface (`App/UI`).
+- `Tests`: run from **Window > General > Test Runner > EditMode**.
+
+To add a new step, add one entry in `Core/ActionCatalog.cs` and one case in `App/PlaySession.cs`. Its settings appear in the editor by themselves.

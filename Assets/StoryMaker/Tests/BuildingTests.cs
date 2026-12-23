@@ -1,0 +1,88 @@
+using System.Linq;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace StoryMaker.Tests
+{
+    public sealed class BuildingTests
+    {
+        static EditorModel Blank(out SceneObject a, out SceneObject b)
+        {
+            var m = new EditorModel(StoryFactory.Blank());
+            a = Make.Shape("Cube", new Vector3(2, 0.5f, 0), Vector3.one, "#FF0000"); b = Make.Shape("Sphere", new Vector3(-2, 0.5f, 0), Vector3.one, "#00FF00");
+            var x = a; var y = b;
+            m.Edit("add", () => { m.scene.objects.Add(x); m.scene.objects.Add(y); }, Change.Structure);
+            m.Flush();
+            return m;
+        }
+
+        [Test]
+        public void UndoAndRedo()
+        {
+            var m = Blank(out var a, out _);
+            m.Edit("move", () => a.pos.x = 9); m.Flush();
+            Assert.IsTrue(m.Undo()); Assert.AreEqual(2, m.scene.Find(a.id).pos.x, 1e-4f);
+            Assert.IsTrue(m.Redo()); Assert.AreEqual(9, m.scene.Find(a.id).pos.x, 1e-4f);
+        }
+
+        [Test]
+        public void GroupingKeepsThingsInPlace()
+        {
+            var m = Blank(out var a, out var b);
+            m.SelectMany(new[] { a.id, b.id });
+            Assert.IsTrue(m.GroupSelection());
+            var group = m.Primary;
+            Assert.AreEqual(ObjKind.Group, group.kind);
+            Assert.Less((Xf.World(m.scene.objects, m.scene.Find(a.id)).pos - new Vector3(2, 0.5f, 0)).magnitude, 1e-3f);
+            group.pos += Vector3.up * 3; group.rot = new Vector3(0, 90, 0);
+            var before = Xf.World(m.scene.objects, m.scene.Find(b.id)).pos;
+            Assert.IsTrue(m.UngroupSelection());
+            Assert.Less((m.scene.Find(b.id).pos - before).magnitude, 1e-3f);
+        }
+
+        [Test]
+        public void CopiesPointAtTheirOwnParts()
+        {
+            var door = Make.Group("Door"); var panel = Make.Shape("Cube", Vector3.zero, Vector3.one, "#FFFFFF", parent: door.id);
+            var trigger = Make.Trigger("Open", TriggerWhen.Interact, Vector3.zero, Vector3.one, Make.Do("rotate", "what", panel.id)); trigger.parent = door.id;
+            var copy = StoryJson.CopyObjects(new[] { door, panel, trigger }.ToList(), out var map);
+            Assert.AreEqual(map[panel.id], copy.First(o => o.trigger != null).trigger.actions[0].Str("what"));
+            Assert.AreEqual(map[door.id], copy.First(o => o.shape != null).parent);
+        }
+
+        [Test]
+        public void ShapesAreClosedAndFaceOutwards()
+        {
+            foreach (var s in ShapeLibrary.All)
+            {
+                Assert.AreEqual(s.Mesh.v.Count, s.Mesh.n.Count, s.name);
+                Assert.Greater(s.Mesh.SignedVolume(), 0, s.name);
+            }
+        }
+
+        [Test]
+        public void SetPiecesBuildOnTheGround()
+        {
+            foreach (var p in SetPieces.All)
+            {
+                var parts = p.build();
+                Assert.IsNotEmpty(parts, p.name);
+                foreach (var o in parts.Skip(1)) Assert.IsTrue(parts.Exists(x => x.id == o.parent), p.name + ": " + o.name + " isn't attached");
+            }
+        }
+
+        [Test]
+        public void BothBaseCharactersBuildAtEveryExtreme([Values("Male", "Female")] string body, [Values(-1f, 0f, 1f)] float amount)
+        {
+            var c = body == "Male" ? CharacterCatalog.BaseMale() : CharacterCatalog.BaseFemale();
+            foreach (var s in CharacterCatalog.Sliders) c.sliders[s.key] = amount;
+            var model = CharacterBuilder.Build(c, 3f);
+            Assert.That(model.height, Is.InRange(1f, 2.6f));
+            foreach (var p in model.parts)
+            {
+                Assert.AreEqual(p.mesh.v.Count, p.mesh.n.Count);
+                Assert.IsTrue(p.mesh.v.TrueForAll(v => !float.IsNaN(v.x + v.y + v.z) && v.magnitude < 5f), p.name);
+            }
+        }
+    }
+}

@@ -1,0 +1,4 @@
+<linker>
+  <!-- Stories are read and written by reflection, so builds must keep every field. -->
+  <assembly fullname="StoryMaker.Core" preserve="all" />
+</linker>
