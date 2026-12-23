@@ -49,7 +49,7 @@ namespace StoryMaker
         public static readonly string[] Expressions = { "Neutral", "Happy", "Sad", "Angry", "Surprised", "Scared", "Smug", "Sleepy" };
         public static readonly string[] Effects = { "Fire", "Smoke", "Sparkles", "Confetti", "Explosion", "Magic", "Dust", "Hearts", "Fireflies", "Fountain" };
         public static readonly string[] Weathers = { "Clear", "Rain", "Storm", "Snow", "Fog" };
-        public static readonly string[] Easings = { "Smooth", "Linear", "Bounce", "Snap back" };
+        public static readonly string[] Easings = { "Smooth", "Linear", "Bounce", "Overshoot" };
         public static readonly string[] Behaviours = { "Stand", "Look at player", "Follow player", "Patrol", "Wander" };
 
         public static readonly List<ActionDef> All = Build();
@@ -100,7 +100,7 @@ namespace StoryMaker
                 A(ArgKind.LongText, "text", "Text", "Hello!").Help("Blank line = new page. {name} inserts a variable."),
                 Opt("expression", "Expression", With("(keep)", Expressions)),
                 Opt("anim", "Animation", With("(talk)", PoseNames.All)),
-                Opt("focus", "Camera", "Stay", "Close-up", "Over shoulder"),
+                Opt("focus", "Camera", "Auto", "Over shoulder", "Close-up", "Stay").Help("Auto frames the speaker, unless one of your own camera shots is on."),
                 Num("timer", "Time limit (s)", 0, 0, 60).Help("0 = no limit. When time runs out the last choice is picked."));
             dlg.hasChoices = true;
             l.Add(dlg);

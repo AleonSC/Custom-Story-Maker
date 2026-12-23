@@ -100,7 +100,7 @@ namespace StoryMaker
                     if (t < 2.5f / d) { t -= 2.25f / d; return n * t * t + 0.9375f; }
                     t -= 2.625f / d; return n * t * t + 0.984375f;
                 }
-                case "Snap back": { const float c = 1.70158f; float u = t - 1; return 1 + (c + 1) * u * u * u + c * u * u; }
+                case "Overshoot": { const float c = 1.70158f; float u = t - 1; return 1 + (c + 1) * u * u * u + c * u * u; }
                 default: return t * t * (3 - 2 * t);
             }
         }

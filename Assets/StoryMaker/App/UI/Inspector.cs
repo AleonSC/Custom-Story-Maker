@@ -181,7 +181,7 @@ namespace StoryMaker.UI
         void Camera(SceneObject o, VisualElement body)
         {
             body.Add(Ui.Section("Camera shot", "camera", out var s));
-            s.Add(Ui.SliderRow("Zoom (field of view)", o.camera.fov, 15, 100, v => { o.camera.fov = v; Touch("fov"); }, 50));
+            s.Add(Ui.SliderRow("Field of view", o.camera.fov, 15, 100, v => { o.camera.fov = v; Touch("fov"); }, 50));
             s.Add(Ui.Box("button-grid", Ui.Btn("Look through it", "eye", () => host.LookThrough(o.id)), Ui.Btn("Set from my view", "target", () => host.AimFromView(o.id), null, "Moves this camera to where you are looking from now")));
             s.Add(Ui.Text("Use it with the \"Camera shot\" action.", "dim wrap"));
         }
@@ -223,7 +223,7 @@ namespace StoryMaker.UI
             if (t.when == TriggerWhen.Timer) s.Add(Ui.NumberRow("After (seconds)", t.timer, v => { t.timer = v; Touch("timer"); }, 0.5f, 0.1f, 3600));
             if (t.HasArea) s.Add(Ui.DropRow("Area shape", t.volume.ToString(), Opt.List(Enum.GetNames(typeof(VolumeShape))), v => { t.volume = (VolumeShape)Enum.Parse(typeof(VolumeShape), v); Touch("volume"); }));
             s.Add(Ui.ToggleRow("Only once", t.once, v => Rebuild("once", () => t.once = v)));
-            if (!t.once) s.Add(Ui.NumberRow("Pause between (s)", t.cooldown, v => { t.cooldown = v; Touch("cooldown"); }, 0.5f, 0, 600));
+            if (!t.once) s.Add(Ui.NumberRow("Cooldown (s)", t.cooldown, v => { t.cooldown = v; Touch("cooldown"); }, 0.5f, 0, 600));
             s.Add(Ui.ToggleRow("On at the start", t.enabled, v => { t.enabled = v; Touch("enabled"); }, "Other triggers can switch it on later."));
             s.Add(Ui.ColorRow("Colour in editor", t.color, c => { t.color = c; Touch("tcol"); }));
 

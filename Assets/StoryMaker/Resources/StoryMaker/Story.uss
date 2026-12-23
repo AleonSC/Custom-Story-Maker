@@ -148,7 +148,7 @@
 .tile { width: 88px; height: 94px; margin: 0 6px 6px 0; border-radius: 8px; background-color: #242833; align-items: center; padding-top: 5px; }
 .tile:hover { background-color: #343B4C; }
 .tile-pic { width: 62px; height: 62px; align-items: center; justify-content: center; }
-.tile-name { font-size: 11px; max-width: 86px; margin-top: 4px; }
+.tile-name { font-size: 11px; max-width: 88px; margin-top: 4px; letter-spacing: -0.6px; }
 .tile.line { width: 276px; height: 46px; flex-direction: row; padding: 0 8px; }
 .tile.line .tile-pic { width: 30px; height: 30px; border-radius: 8px; margin-right: 10px; background-color: #303645; }
 .tile.line .tile-name { font-size: 13px; max-width: 205px; margin-top: 0; }

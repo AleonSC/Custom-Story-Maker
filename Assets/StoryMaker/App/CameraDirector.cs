@@ -28,6 +28,8 @@ namespace StoryMaker
 
         public bool OnPlayer => mode == Mode.Player;
         public bool Blending => blend < 1f;
+        /// <summary>No placed shot is in use, so conversations may frame themselves.</summary>
+        public bool Free => mode == Mode.Player || mode == Mode.Talk && before == Mode.Player;
 
         // ---- Orders ----
 

@@ -130,7 +130,7 @@ namespace StoryMaker.UI
             return row;
         }
 
-        static string Show(float f) => f.ToString("0.###", CultureInfo.InvariantCulture);
+        static string Show(float f) { var s = f.ToString("0.###", CultureInfo.InvariantCulture); return s == "-0" ? "0" : s; }
 
         /// <summary>A number box. Drag the little tag sideways to change it, or type.</summary>
         public static VisualElement Number(string tag, float value, Action<float> change, float step = 0.1f, float min = float.MinValue, float max = float.MaxValue, string tagClass = null)

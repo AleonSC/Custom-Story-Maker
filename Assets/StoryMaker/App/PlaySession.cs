@@ -233,6 +233,8 @@ namespace StoryMaker
             string name = !string.IsNullOrEmpty(r.speakerName) ? r.speakerName : who != null ? who.Name : "";
             var color = who?.Def != null ? who.Def.nameColor : new Color(0.75f, 0.8f, 0.9f);
             var other = who == null ? null : who.IsPlayer ? Listener(r.context, who) : me;
+            string focus = r.focus;
+            if (focus == "Auto" || focus == "") focus = !player.firstPerson && camera.Free && who != null && other != null && other != who && Vector3.Distance(who.t.position, other.t.position) < 6f ? "Over shoulder" : "Stay";
             if (who != null)
             {
                 speaking = who; who.talking = true;
@@ -242,11 +244,11 @@ namespace StoryMaker
                 if (other != null && other != who)
                 {
                     if (!who.IsPlayer && !who.Walking && !PoseNames.IsHeld(who.view.anim) && Vector3.Distance(who.t.position, other.t.position) < 8f) who.TurnTo(other.t.position);
-                    if (!other.Walking && camera.OnPlayer || r.focus != "Stay") other.TurnTo(who.t.position);
+                    if (!other.Walking && camera.OnPlayer || focus != "Stay") other.TurnTo(who.t.position);
                     who.view.lookAt = other.Eyes; other.view.lookAt = who.Eyes;
                     other.talking = !other.IsPlayer;
                 }
-                if (r.focus != "Stay") camera.Talk(who, other, r.focus);
+                if (focus != "Stay") camera.Talk(who, other, focus);
             }
             try
             {

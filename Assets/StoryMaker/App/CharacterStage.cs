@@ -22,7 +22,7 @@ namespace StoryMaker
         readonly Mesh wire; readonly Material wireMat; readonly Transform outline;
         readonly Light sun;
 
-        float yaw = 205f, pitch = 6f, dist = 3.4f, distTo = 3.4f; Vector3 aim = new Vector3(0, 0.95f, 0), aimTo = new Vector3(0, 0.95f, 0);
+        float yaw = 205f, pitch = 6f, dist = 4.1f, distTo = 4.1f; Vector3 aim = new Vector3(0, 0.86f, 0), aimTo = new Vector3(0, 0.86f, 0);
         bool turning, panning; Vector2 pressAt; bool pressed;
         string part = ""; Tool tool = Tool.Move;
         float settle = -1f;
@@ -102,8 +102,8 @@ namespace StoryMaker
         public void Look(string what)
         {
             float h = view.Height;
-            aimTo = new Vector3(0, what == "face" ? h * 0.915f : what == "feet" ? 0.12f : h * 0.54f, 0);
-            distTo = what == "face" ? 1.25f * h / 1.7f : what == "feet" ? 1.6f : 3.4f * h / 1.7f;
+            aimTo = new Vector3(0, what == "face" ? h * 0.915f : what == "feet" ? 0.12f : h * 0.5f, 0);
+            distTo = what == "face" ? 1.25f * h / 1.7f : what == "feet" ? 1.6f : 4.1f * h / 1.7f;
         }
 
         public void Done() { model.Flush(); leave(); }

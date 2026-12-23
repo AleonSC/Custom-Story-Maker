@@ -74,25 +74,30 @@ namespace StoryMaker
         public void Pause(bool on)
         {
             if (on) CancelModes();
+            away = on;
             world.root.gameObject.SetActive(!on); extras.gameObject.SetActive(!on);
             Show(screen.root, !on); Show(overlay, !on);
             if (on) return;
             world.around.Claim();
-            world.Load(model.story, model.scene);
+            Reload();
+            outlineKey = null; helpersStale = true;
             screen.SetHint(null);
+        }
+        bool away;
+
+        void Reload()
+        {
+            bool other = world.scene == null || world.scene.id != model.scene.id;
+            world.Load(model.story, model.scene);
+            if (other) StartCamera();
         }
 
         static void Show(VisualElement e, bool on) => e.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
 
         void OnChanged(Change c)
         {
-            if (c == Change.Reload)
-            {
-                bool other = world.scene == null || world.scene.id != model.scene.id;
-                CancelModes();
-                world.Load(model.story, model.scene);
-                if (other) StartCamera();
-            }
+            if (away) return;                                         // caught up with when we come back
+            if (c == Change.Reload) { CancelModes(); Reload(); }
             else if (c == Change.Structure) world.SyncAll();
             else if (c == Change.Value) world.Sync(model.WithChildren(model.SelectedRoots()));
             if (c != Change.Value) { outlineKey = null; helpersStale = true; }
