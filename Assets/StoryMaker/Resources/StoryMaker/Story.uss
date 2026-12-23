@@ -376,3 +376,20 @@
 .ending-buttons { flex-direction: row; margin-top: 30px; }
 .ending-buttons .btn { margin: 0 6px; }
 .play-pill { position: absolute; top: 12px; left: 0; right: 0; align-items: center; }
+
+/* ---- Over the 3D view ---- */
+.overlay { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+.helper { position: absolute; width: 26px; height: 26px; border-radius: 13px; align-items: center; justify-content: center; background-color: rgba(15, 17, 22, 0.78); border-width: 1.5px; border-color: #7D879C; color: #E9EBF1; }
+.helper.trigger { border-color: #38C6F4; color: #9BE3FA; }
+.helper.trigger.auto { border-color: #B79AFF; color: #D6C6FF; }
+.helper.marker { border-color: #FFC24B; color: #FFDC97; }
+.helper.camera { border-color: #E9EBF1; }
+.helper.light { border-color: #FFDBA6; color: #FFE8C6; }
+.helper.sound { border-color: #B79AFF; color: #D6C6FF; }
+.helper.effect { border-color: #FF8FB0; color: #FFC2D3; }
+.helper.on { background-color: #F5A94A; border-color: #FFE3A6; color: #1B1408; }
+.helper.faded { opacity: 0.55; }
+.helper-name { position: absolute; top: 27px; left: -60px; width: 146px; -unity-text-align: upper-center; font-size: 12px; color: #FFFFFF; text-shadow: 0 1px 3px #000000; }
+.box-select { position: absolute; border-width: 1px; border-color: #F5A94A; background-color: rgba(245, 169, 74, 0.14); }
+.drag-label { position: absolute; padding: 3px 8px; border-radius: 5px; background-color: rgba(12, 13, 17, 0.85); color: #FFD84D; font-size: 13px; }
+.pip { position: absolute; right: 394px; top: 60px; width: 288px; height: 162px; border-width: 2px; border-color: #0F1116; border-radius: 3px; }

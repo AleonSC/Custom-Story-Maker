@@ -1,0 +1,161 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace StoryMaker
+{
+    /// <summary>Sun, sky, fog, ground, weather and background sound for a scene.</summary>
+    public sealed class Surroundings
+    {
+        static readonly int Zenith = Shader.PropertyToID("_Zenith"), Horizon = Shader.PropertyToID("_Horizon"), Below = Shader.PropertyToID("_Below"), SunColor = Shader.PropertyToID("_SunColor"), CloudColor = Shader.PropertyToID("_CloudColor"),
+            SunDir = Shader.PropertyToID("_SunDir"), MoonDir = Shader.PropertyToID("_MoonDir"), CloudAmount = Shader.PropertyToID("_Clouds"), Stars = Shader.PropertyToID("_Stars"), Drift = Shader.PropertyToID("_Drift"), Flash = Shader.PropertyToID("_Flash");
+
+        readonly Transform root;
+        readonly Light sun;
+        readonly Material sky;
+        readonly bool sounds;
+        GameObject ground; Material groundMat; string groundKey, groundMesh;
+        ParticleSystem weather; string weatherKind = "";
+        EnvironmentDef env = new EnvironmentDef();
+        float overcast, mist, drift, flash, nextFlash = 6f, probeWait;
+        Color probeColor; bool settled;
+        float hourFrom, hourTo, hourTime = 1f, hourLength = 1f;
+
+        public float Hour { get; private set; } = 14f;
+        public string Weather => env.weather;
+
+        public Surroundings(Transform parent, bool sounds)
+        {
+            this.sounds = sounds;
+            root = new GameObject("Surroundings").transform;
+            root.SetParent(parent, false);
+            sky = Looks.Sky();
+            sun = RenderSettings.sun;
+            if (sun == null) foreach (var l in Object.FindObjectsByType<Light>()) if (l.type == LightType.Directional) sun = l;
+            if (sun == null) { sun = new GameObject("Sun").AddComponent<Light>(); sun.type = LightType.Directional; sun.transform.SetParent(root, false); }
+            Claim();
+        }
+
+        /// <summary>Takes over the scene-wide lighting settings, for example after the character creator had them.</summary>
+        public void Claim()
+        {
+            sun.shadows = LightShadows.Soft; sun.useColorTemperature = false;
+            RenderSettings.sun = sun; RenderSettings.skybox = sky; settled = false;
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.fog = true; RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Skybox;
+        }
+
+        public void Dispose()
+        {
+            if (RenderSettings.skybox == sky) RenderSettings.skybox = null;
+            Object.Destroy(sky); Object.Destroy(groundMat); Looks.Return(groundKey);
+            if (root != null) Object.Destroy(root.gameObject);
+        }
+
+        public void Set(EnvironmentDef e, bool instantly)
+        {
+            env = e;
+            if (hourTime >= 1f) Hour = e.time;
+            Ground();
+            if (weatherKind != e.weather)
+            {
+                weatherKind = e.weather;
+                if (weather != null) Object.Destroy(weather.gameObject);
+                weather = Effects.Weather(root, e.weather);
+            }
+            if (instantly) { overcast = SkyLight.Overcast(e.weather); mist = MistOf(e.weather); settled = false; }
+            if (sounds) { AudioBank.Music(e.music, 0.45f, 1.5f); Background(); }
+            Light(0f);
+        }
+
+        void Background()
+        {
+            string a = !string.IsNullOrEmpty(env.ambience) ? env.ambience : env.weather == "Rain" || env.weather == "Storm" ? "Rain" : env.weather == "Snow" ? "Wind" : "";
+            AudioBank.Ambience(a, 0.4f, 2f);
+        }
+
+        static float MistOf(string w) => w == "Fog" ? 0.05f : w == "Storm" ? 0.008f : w == "Rain" ? 0.005f : w == "Snow" ? 0.011f : 0f;
+
+        void Ground()
+        {
+            if (!env.ground) { if (ground != null) ground.SetActive(false); return; }
+            float size = Mathf.Clamp(env.groundSize, 4f, 1000f);
+            if (ground == null)
+            {
+                ground = new GameObject("Ground");
+                ground.transform.SetParent(root, false);
+                ground.AddComponent<MeshFilter>(); ground.AddComponent<MeshRenderer>(); ground.AddComponent<BoxCollider>();
+            }
+            ground.SetActive(true);
+            // A thick slab whose top is at zero, so nothing falls through.
+            var s = new Vector3(size, 2f, size);
+            ground.transform.localPosition = new Vector3(0, -1f, 0); ground.transform.localScale = s;
+            var key = size.ToString("0.0");
+            if (groundMesh != key) { groundMesh = key; Looks.Return(groundKey); ground.GetComponent<MeshFilter>().sharedMesh = Looks.Fit("Cube", s, 0.5f, out groundKey); }
+            groundMat = Looks.Surface(groundMat, new SurfaceDef { color = env.groundColor, pattern = env.groundPattern, smooth = env.groundPattern == "Water" ? 0.9f : 0.12f });
+            ground.GetComponent<MeshRenderer>().sharedMaterial = groundMat;
+        }
+
+        public bool IsGround(Collider c) => ground != null && c != null && c.gameObject == ground;
+
+        // ---- Story changes ----
+
+        public void ChangeHour(float hour, float seconds)
+        {
+            env.time = hour;
+            hourFrom = Hour; hourTo = hour;
+            // Always move forwards through the day.
+            while (hourTo < hourFrom) hourTo += 24f;
+            hourLength = Mathf.Max(0.01f, seconds); hourTime = 0f;
+        }
+        public bool HourMoving => hourTime < 1f;
+
+        public void ChangeWeather(string w) { env.weather = w; Set(env, false); }
+
+        // ---- Every frame ----
+
+        public void Tick(float dt, Vector3 viewer)
+        {
+            if (hourTime < 1f)
+            {
+                hourTime = Mathf.Min(1f, hourTime + dt / hourLength);
+                Hour = Mathf.Repeat(Mathf.Lerp(hourFrom, hourTo, Mathf.SmoothStep(0f, 1f, hourTime)), 24f);
+            }
+            overcast = Mathf.MoveTowards(overcast, SkyLight.Overcast(env.weather), dt * 0.4f);
+            mist = Mathf.MoveTowards(mist, MistOf(env.weather), dt * 0.02f);
+            drift += dt * (env.weather == "Storm" ? 2.2f : 0.6f);
+            if (env.weather == "Storm" && dt > 0f && (nextFlash -= dt) <= 0f)
+            {
+                nextFlash = Random.Range(5f, 16f); flash = 1f;
+                if (sounds) AudioBank.Play("Thunder", 0.5f, Random.Range(0.8f, 1.1f));
+            }
+            flash = Mathf.MoveTowards(flash, 0f, dt * 2.4f);
+            if (weather != null) weather.transform.position = viewer + Vector3.up * (weatherKind == "Snow" ? 11f : 14f);
+            Light(dt);
+        }
+
+        void Light(float dt)
+        {
+            var s = SkyLight.At(Hour, env, overcast, mist);
+            float strike = flash * flash * (0.6f + 0.4f * Mathf.Sin(flash * 40f));
+            sun.transform.rotation = Quaternion.LookRotation(s.lightDir);
+            sun.color = Color.Lerp(s.light, Color.white, strike); sun.intensity = s.intensity + strike * 1.6f;
+            sun.shadowStrength = Mathf.Lerp(0.92f, 0.5f, overcast);
+            var boost = Color.white * (strike * 0.5f); boost.a = 0f;
+            RenderSettings.ambientSkyColor = s.ambientSky + boost; RenderSettings.ambientEquatorColor = s.ambientSide + boost; RenderSettings.ambientGroundColor = s.ambientGround;
+            RenderSettings.fogColor = s.fog; RenderSettings.fogDensity = s.fogDensity;
+            RenderSettings.reflectionIntensity = Mathf.Lerp(0.35f, 0.85f, s.daylight);
+            sky.SetColor(Zenith, s.zenith); sky.SetColor(Horizon, Color.Lerp(s.horizon, s.fog, Mathf.Clamp01(s.fogDensity * 18f))); sky.SetColor(Below, Color.Lerp(s.below, s.fog, Mathf.Clamp01(0.35f + s.fogDensity * 18f)));
+            sky.SetColor(SunColor, s.light); sky.SetColor(CloudColor, s.cloud);
+            sky.SetVector(SunDir, s.toSun); sky.SetVector(MoonDir, s.toMoon);
+            sky.SetFloat(CloudAmount, s.clouds); sky.SetFloat(Stars, s.stars); sky.SetFloat(Drift, drift); sky.SetFloat(Flash, strike);
+
+            // Reflections of the sky are expensive to rebuild, so only do it when the sky has visibly changed.
+            probeWait -= dt;
+            float change = Mathf.Abs(s.horizon.r - probeColor.r) + Mathf.Abs(s.horizon.g - probeColor.g) + Mathf.Abs(s.zenith.b - probeColor.b);
+            if (settled && (change < 0.04f || probeWait > 0f)) return;
+            settled = true; probeWait = 0.7f; probeColor = new Color(s.horizon.r, s.horizon.g, s.zenith.b);
+            DynamicGI.UpdateEnvironment();
+        }
+    }
+}

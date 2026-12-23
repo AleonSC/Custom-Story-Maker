@@ -1,0 +1,71 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
+
+namespace StoryMaker
+{
+    /// <summary>All keyboard, mouse and gamepad reading, in one place.</summary>
+    public static class Keys
+    {
+        public static bool Down(Key k) => Keyboard.current != null && Keyboard.current[k].wasPressedThisFrame;
+        public static bool Held(Key k) => Keyboard.current != null && Keyboard.current[k].isPressed;
+        public static bool Ctrl => Held(Key.LeftCtrl) || Held(Key.RightCtrl) || Held(Key.LeftMeta) || Held(Key.RightMeta);
+        public static bool Shift => Held(Key.LeftShift) || Held(Key.RightShift);
+        public static bool Alt => Held(Key.LeftAlt) || Held(Key.RightAlt);
+
+        /// <summary>A letter by what is printed on the key, so Ctrl+Z is right on every keyboard layout.</summary>
+        public static bool Letter(char c)
+        {
+            var k = Keyboard.current?.FindKeyOnCurrentKeyboardLayout(c.ToString());
+            return k != null && k.wasPressedThisFrame;
+        }
+
+        /// <summary>Returns 0-8 when a number key 1-9 was pressed, otherwise -1.</summary>
+        public static int Digit()
+        {
+            for (int i = 0; i < 9; i++) if (Down(Key.Digit1 + i) || Down(Key.Numpad1 + i)) return i;
+            return -1;
+        }
+
+        // ---- Mouse ----
+
+        static ButtonControl Button(int b) => Mouse.current == null ? null : b == 0 ? Mouse.current.leftButton : b == 1 ? Mouse.current.rightButton : Mouse.current.middleButton;
+        public static bool MouseDown(int b) => Button(b) != null && Button(b).wasPressedThisFrame;
+        public static bool MouseHeld(int b) => Button(b) != null && Button(b).isPressed;
+        public static bool MouseUp(int b) => Button(b) != null && Button(b).wasReleasedThisFrame;
+        public static Vector2 Pointer => Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
+        public static Vector2 PointerDelta => Mouse.current != null ? Mouse.current.delta.ReadValue() : Vector2.zero;
+        public static float Scroll => Mouse.current != null ? Mathf.Clamp(Mouse.current.scroll.ReadValue().y, -1f, 1f) : 0f;
+
+        // ---- Playing ----
+
+        static Gamepad Pad => Gamepad.current;
+
+        public static Vector2 Move
+        {
+            get
+            {
+                var v = new Vector2((Held(Key.D) || Held(Key.RightArrow) ? 1 : 0) - (Held(Key.A) || Held(Key.LeftArrow) ? 1 : 0), (Held(Key.W) || Held(Key.UpArrow) ? 1 : 0) - (Held(Key.S) || Held(Key.DownArrow) ? 1 : 0));
+                if (Pad != null) v += Pad.leftStick.ReadValue();
+                return Vector2.ClampMagnitude(v, 1f);
+            }
+        }
+
+        /// <summary>Camera turning in degrees this frame.</summary>
+        public static Vector2 Look(float dt)
+        {
+            var v = PointerDelta * 0.11f;
+            if (Pad != null) v += Pad.rightStick.ReadValue() * (150f * dt);
+            return v;
+        }
+
+        public static bool Run => Shift || Pad != null && (Pad.leftTrigger.isPressed || Pad.leftStickButton.isPressed);
+        public static bool Jump => Down(Key.Space) || Pad != null && Pad.buttonSouth.wasPressedThisFrame;
+        public static bool Use => Down(Key.E) || Pad != null && Pad.buttonWest.wasPressedThisFrame;
+        public static bool SwapView => Down(Key.V) || Pad != null && Pad.rightStickButton.wasPressedThisFrame;
+        public static bool Pause => Down(Key.Escape) || Pad != null && Pad.startButton.wasPressedThisFrame;
+        /// <summary>Moves a conversation on, or confirms the highlighted choice.</summary>
+        public static bool Next => Down(Key.Space) || Down(Key.Enter) || Down(Key.NumpadEnter) || Down(Key.E) || Pad != null && Pad.buttonSouth.wasPressedThisFrame;
+        public static int UpDown => Down(Key.UpArrow) || Down(Key.W) || Pad != null && Pad.dpad.up.wasPressedThisFrame ? -1 : Down(Key.DownArrow) || Down(Key.S) || Pad != null && Pad.dpad.down.wasPressedThisFrame ? 1 : 0;
+    }
+}

@@ -127,6 +127,20 @@ namespace StoryMaker.UI
 
         void Choose(string id) { part = id; host.SelectPart(id); }
 
+        /// <summary>A part was clicked in the view (or null for none).</summary>
+        public void PickPart(string id)
+        {
+            if (id == null) { if (part == "") return; Choose(""); }
+            else { if (id == part) return; if (tab != "Parts") { tab = "Parts"; body = null; } Choose(id); }
+            Refresh();
+        }
+
+        public void DeletePart()
+        {
+            var a = Def.parts.Find(x => x.id == part); if (a == null) return;
+            model.Edit("delete part", () => Def.parts.Remove(a)); Choose(""); Refresh(); host.Rebuild(true);
+        }
+
         void Parts(CharacterDef d)
         {
             body.Add(Ui.Text("Stick any shape onto any part of the body: armour, horns, tails, bags, tools...", "dim wrap pad"));

@@ -82,7 +82,7 @@ namespace StoryMaker
 
         // Landmarks
         float hipY, spineY, chestY, neckY, headY, headScale;
-        float shoulderX, hipX, elbow, wrist, thick;
+        float shoulderX, hipX, elbow, wrist;
         Vector3 shoulderR, armDir;
         const float KneeY = 0.5f, AnkleY = 0.08f;
         float kneeY;

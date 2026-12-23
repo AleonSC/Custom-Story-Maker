@@ -1,0 +1,700 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using StoryMaker.UI;
+using Random = UnityEngine.Random;
+
+namespace StoryMaker
+{
+    /// <summary>Plays a story: turns every action into something that happens on screen.</summary>
+    public sealed class PlaySession : IStoryHost
+    {
+        public sealed class Options
+        {
+            public string sceneId;                      // null = the story's own start
+            public Vector3? at; public float yaw;       // where to put the player, instead of the start marker
+            public string trigger;                      // run this straight away
+            public bool testing;
+            public Action leave, restart;
+        }
+
+        public readonly Story story;
+        public readonly World world;
+        public readonly PlayHud hud = new PlayHud();
+        public readonly StoryRunner runner;
+        public readonly PlayerControl player;
+        public readonly CameraDirector camera;
+        public Navigator nav { get; private set; }
+        public bool Paused { get; private set; }
+
+        readonly Options options;
+        readonly Dictionary<string, Person> people = new Dictionary<string, Person>();
+        readonly List<Flow> jobs = new List<Flow>();
+        readonly HashSet<string> inside = new HashSet<string>();
+        Flow transition;
+        Color fade = Color.black;
+        float dt, talkGrace;
+        ObjectView usable;
+        bool ended;
+
+        public PlaySession(Story original, Camera cam, Options options)
+        {
+            this.options = options;
+            story = StoryJson.Clone(original);
+            world = new World(false, true);
+            camera = new CameraDirector(this, cam) { sensitivity = PlayerPrefs.GetFloat("look", 1f) };
+            var scene = story.Scene(options.sceneId) ?? story.StartScene;
+            world.Load(story, scene);
+            player = new PlayerControl(this, story.Character(story.player.design) ?? (story.characters.Count > 0 ? story.characters[0] : CharacterCatalog.BaseMale("Player"))) { firstPerson = story.player.firstPerson };
+            runner = new StoryRunner(story, this);
+            Arrive(scene, options.at, options.yaw);
+            if (options.trigger != null) runner.ForceRun(options.trigger);
+            hud.Objectives(runner.objectives); hud.Items(Bag());
+            StartTransition(FadeTo(Color.clear, 0.7f));
+            Time.timeScale = 1f;
+        }
+
+        public void Dispose()
+        {
+            foreach (var j in jobs) j.Cancel();
+            jobs.Clear();
+            nav?.Dispose(); player.Dispose(); world.Dispose();
+            AudioBank.StopSounds(); AudioBank.Quiet(0.6f);
+            Time.timeScale = 1f; AudioListener.pause = false;
+            Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
+        }
+
+        // ---- Scenes ----
+
+        void Arrive(StoryScene scene, Vector3? at, float yaw)
+        {
+            foreach (var j in jobs) j.Cancel();
+            jobs.Clear(); people.Clear(); inside.Clear(); usable = null;
+            people[ActionCatalog.Player] = player.person;
+            nav?.Dispose(); nav = new Navigator(world);
+            foreach (var v in world.All) Meet(v);
+
+            var start = scene.objects.Find(o => o.kind == ObjKind.Marker && o.marker != null && o.marker.playerStart);
+            var pos = Vector3.zero;
+            if (at.HasValue) pos = at.Value;
+            else if (start != null) { var v = world.Get(start.id); pos = v.t.position; yaw = v.t.eulerAngles.y; }
+            if (Navigator.Ground(pos, out var y, 0.6f, 4f)) pos.y = y;
+            player.Put(pos, Quaternion.Euler(0, yaw, 0));
+            player.person.view.gait = null;
+            camera.Snap(yaw); camera.Prime();
+            runner.EnterScene(scene);
+        }
+
+        void Meet(ObjectView v)
+        {
+            if (v.person != null && v.data.actor != null) people[v.data.id] = new Person(this, v.data.id, v.t, v.person, v);
+        }
+
+        void IStoryHost.ChangeScene(string sceneId, string how) => StartTransition(ChangeTo(sceneId, how));
+
+        void StartTransition(IEnumerator e) { transition?.Cancel(); transition = new Flow(e); }
+
+        IEnumerator ChangeTo(string id, string how)
+        {
+            var c = how == "White" ? Color.white : Color.black;
+            if (how != "None") yield return FadeTo(c, 0.45f);
+            var scene = story.Scene(id);
+            hud.HideLine(); hud.Prompt(null); hud.Subtitle(null); hud.Title(null, null, 0f);
+            world.Load(story, scene);
+            Arrive(scene, null, 0f);
+            yield return null;
+            yield return FadeTo(Color.clear, how == "None" ? 0.01f : 0.6f);
+        }
+
+        IEnumerator FadeTo(Color to, float seconds)
+        {
+            var a = fade;
+            if (to.a <= 0f) to = new Color(a.r, a.g, a.b, 0f); else if (a.a <= 0.01f) a = new Color(to.r, to.g, to.b, 0f);
+            for (float t = 0f; t < 1f;) { t = Mathf.Min(1f, t + dt / Mathf.Max(0.01f, seconds)); fade = Color.Lerp(a, to, t); if (t < 1f) yield return null; }
+        }
+
+        bool Moving => transition != null && !transition.Done && fade.a > 0.5f;
+
+        // ---- Every frame ----
+
+        public void Tick(float delta)
+        {
+            if (Keys.Pause && !ended) SetPause(!Paused);
+            Mouse();
+            if (Paused) return;
+            dt = Mathf.Min(delta, 0.1f);
+
+            if (transition != null) { transition.Step(dt); if (transition.Done) transition = null; }
+            nav.Tick(dt);
+            player.Tick(dt, runner.PlayerFrozen || Moving || ended || !camera.OnPlayer);
+            foreach (var p in new List<Person>(people.Values)) if (!p.IsPlayer) p.Tick(dt);
+            player.person.view.Tick(dt);
+            if (!Moving && !ended) { Areas(); runner.Tick(dt); }
+            for (int i = 0; i < jobs.Count; i++) Run(jobs[i]);
+            jobs.RemoveAll(j => j.Done);
+            foreach (var v in world.All) if (v.body != null && !v.body.isKinematic) v.Remember();
+            Prompts();
+            if (talkGrace > 0f && (talkGrace -= dt) <= 0f) EndTalk();
+        }
+
+        /// <summary>After everything has moved, so the camera never lags behind.</summary>
+        public void LateTick(float delta)
+        {
+            float d = Paused ? 0f : Mathf.Min(delta, 0.1f);
+            camera.Tick(d, !Paused && !ended && !runner.DialogueOpen && !Moving && !runner.controlsLocked);
+            hud.Bars(camera.Bars); hud.Fade(fade);
+            hud.Crosshair(player.firstPerson && camera.OnPlayer && !runner.DialogueOpen && !ended);
+            world.Tick(d, camera.OnPlayer ? player.go.transform.position : Camera.main != null ? Camera.main.transform.position : Vector3.zero);
+        }
+
+        void Run(Flow j)
+        {
+            try { j.Step(dt); }
+            catch (Exception e) { j.Cancel(); Problem("An action failed: " + e.Message, e); }
+        }
+
+        void Mouse()
+        {
+            bool free = Paused || ended || picking || hud.OverlayOpen;
+            var want = free ? CursorLockMode.None : CursorLockMode.Locked;
+            if (Cursor.lockState != want) Cursor.lockState = want;
+            if (Cursor.visible != free) Cursor.visible = free;
+        }
+
+        void SetPause(bool on)
+        {
+            Paused = on;
+            Time.timeScale = on ? 0f : 1f; AudioListener.pause = on;
+            if (!on) { hud.CloseOverlay(); return; }
+            hud.Pause(story.title, Bag(), AudioListener.volume, v => { AudioListener.volume = v; PlayerPrefs.SetFloat("volume", v); }, camera.sensitivity, v => { camera.sensitivity = v; PlayerPrefs.SetFloat("look", v); },
+                options.testing, () => SetPause(false), options.restart, options.leave);
+        }
+
+        // ---- Trigger areas ----
+
+        static readonly float[] BodyPoints = { 0.08f, 0.5f, 0.92f };
+
+        static bool Touches(ObjectView area, Person p)
+        {
+            foreach (float k in BodyPoints) if (area.Contains(p.t.position + Vector3.up * (p.view.Height * k))) return true;
+            return false;
+        }
+
+        void Areas()
+        {
+            usable = null; float best = float.MaxValue;
+            for (int i = 0; i < world.All.Count; i++)
+            {
+                var v = world.All[i]; var d = v.data.trigger;
+                if (d == null || !d.HasArea) continue;
+                if (d.when == TriggerWhen.Interact)
+                {
+                    if (!v.go.activeInHierarchy || !player.person.Present || !Touches(v, player.person) || !runner.CanInteract(v.data.id)) continue;
+                    float far = (v.t.position - player.person.t.position).sqrMagnitude;
+                    if (far < best) { best = far; usable = v; }
+                    continue;
+                }
+                foreach (var p in people.Values)
+                {
+                    if (p.IsPlayer != (d.activator == TriggerActivator.Player)) continue;
+                    if (d.activator == TriggerActivator.SpecificCharacter && p.id != d.activatorId) continue;
+                    var key = v.data.id + "/" + p.id;
+                    bool was = inside.Contains(key), now = v.go.activeInHierarchy && p.Present && Touches(v, p);
+                    if (now && !was)
+                    {
+                        // If it can't run yet (a condition isn't met), keep trying for as long as they stay inside.
+                        if (d.when == TriggerWhen.PlayerLeaves || runner.AreaEntered(v.data.id, p.id) || d.conditions.Exists(c => c.kind == CondKind.Chance)) inside.Add(key);
+                    }
+                    else if (was && !now) { inside.Remove(key); if (d.when == TriggerWhen.PlayerLeaves) runner.AreaLeft(v.data.id, p.id); }
+                }
+            }
+        }
+
+        void Prompts()
+        {
+            bool show = usable != null && !Moving && !ended && !runner.PlayerFrozen && camera.OnPlayer;
+            hud.Prompt(show ? string.IsNullOrEmpty(usable.data.trigger.prompt) ? "Interact" : runner.Fill(usable.data.trigger.prompt) : null);
+            if (show && Keys.Use) runner.Interact(usable.data.id);
+            if (Keys.SwapView && !runner.PlayerFrozen && camera.OnPlayer) player.firstPerson = !player.firstPerson;
+        }
+
+        // ---- Talking ----
+
+        bool picking;
+        Person speaking;
+
+        IEnumerator IStoryHost.Dialogue(DialogueRequest r)
+        {
+            talkGrace = 0f;
+            var who = Find(r.speakerId, r.context);
+            if (speaking != who) EndTalk();
+            var me = player.person;
+            string name = !string.IsNullOrEmpty(r.speakerName) ? r.speakerName : who != null ? who.Name : "";
+            var color = who?.Def != null ? who.Def.nameColor : new Color(0.75f, 0.8f, 0.9f);
+            var other = who == null ? null : who.IsPlayer ? Listener(r.context, who) : me;
+            if (who != null)
+            {
+                speaking = who; who.talking = true;
+                if (r.expression != "(keep)" && r.expression != "") who.view.expression = r.expression;
+                if (r.anim == "(talk)") { if (!PoseNames.IsHeld(who.view.anim)) who.view.Play("Talk", 600f); }
+                else if (r.anim != "") who.view.Play(r.anim, 600f);
+                if (other != null && other != who)
+                {
+                    if (!who.IsPlayer && !who.Walking && !PoseNames.IsHeld(who.view.anim) && Vector3.Distance(who.t.position, other.t.position) < 8f) who.TurnTo(other.t.position);
+                    if (!other.Walking && camera.OnPlayer || r.focus != "Stay") other.TurnTo(who.t.position);
+                    who.view.lookAt = other.Eyes; other.view.lookAt = who.Eyes;
+                    other.talking = !other.IsPlayer;
+                }
+                if (r.focus != "Stay") camera.Talk(who, other, r.focus);
+            }
+            try
+            {
+                hud.ShowLine(name, color, r.text);
+                float shown = 0f, blip = 0f; int length = hud.LineLength;
+                float voice = who?.Def != null ? who.Def.voice * (who.Def.body == "Female" ? 1.25f : 0.8f) : 1f;
+                yield return null;                                  // so the key that started this doesn't also skip it
+                while (shown < length)
+                {
+                    if (Keys.Next || Keys.MouseDown(0)) { shown = length; }
+                    else
+                    {
+                        shown += dt * 42f; blip -= dt;
+                        int at = Mathf.Clamp((int)shown, 0, length - 1);
+                        if (who != null) who.view.talking = char.IsLetterOrDigit(r.text[Mathf.Min(at, r.text.Length - 1)]);
+                        if (blip <= 0f && who != null && at < r.text.Length && char.IsLetterOrDigit(r.text[at])) { blip = 0.075f; AudioBank.Play("Blip", 0.22f, voice * Random.Range(0.93f, 1.07f)); }
+                    }
+                    hud.Reveal((int)shown);
+                    yield return null;
+                }
+                if (who != null) who.view.talking = false;
+
+                if (r.choices.Count > 0)
+                {
+                    int picked = -1; float left = r.timer;
+                    picking = true;
+                    hud.ShowChoices(r.choices, i => picked = i);
+                    while (picked < 0)
+                    {
+                        int step = Keys.UpDown; if (step != 0) hud.Point(hud.Highlight + step);
+                        int digit = Keys.Digit(); if (digit >= 0) hud.Pick(digit);
+                        if (picked < 0 && Keys.Next) hud.Pick(hud.Highlight);
+                        if (r.timer > 0f) { left -= dt; hud.Timer(Mathf.Max(0f, left / r.timer)); if (left <= 0f && picked < 0) picked = r.choices.Count - 1; }
+                        if (picked < 0) yield return null;
+                    }
+                    r.picked = picked;
+                    AudioBank.Play("Click", 0.4f);
+                }
+                else
+                {
+                    hud.ShowNext(true);
+                    float left = r.timer;
+                    while (!(Keys.Next || Keys.MouseDown(0))) { if (r.timer > 0f && (left -= dt) <= 0f) break; yield return null; }
+                }
+            }
+            finally
+            {
+                picking = false; hud.HideLine();
+                if (who != null) who.view.talking = false;
+                talkGrace = 0.12f;                                  // another line usually follows straight away
+                camera.TalkOver();
+            }
+        }
+
+        /// <summary>Who the player is talking to when the player is the speaker.</summary>
+        Person Listener(FlowContext c, Person me)
+        {
+            if (speaking != null && speaking != me) return speaking;
+            Person best = null; float near = 5f;
+            foreach (var p in people.Values)
+            {
+                if (p == me || !p.Present) continue;
+                float d = Vector3.Distance(p.t.position, me.t.position);
+                if (d < near) { near = d; best = p; }
+            }
+            return best;
+        }
+
+        void EndTalk()
+        {
+            if (speaking != null && speaking.view.Playing != null) speaking.view.StopPlaying();
+            speaking = null;
+            foreach (var p in people.Values) { p.talking = false; p.view.lookAt = null; }
+        }
+
+        // ---- Finding things ----
+
+        public Person Find(string id, FlowContext c)
+        {
+            if (id == ActionCatalog.Activator) id = c != null ? c.activator : ActionCatalog.Player;
+            return id != null && people.TryGetValue(id, out var p) ? p : null;
+        }
+
+        ObjectView Thing(string id, FlowContext c)
+        {
+            if (id == ActionCatalog.Activator && c != null) id = c.activator;
+            return world.Get(id);
+        }
+
+        bool Spot(string id, FlowContext c, out Vector3 at, out float? yaw)
+        {
+            at = default; yaw = null;
+            var p = Find(id, c);
+            if (p != null) { at = p.t.position; return true; }
+            var v = Thing(id, c);
+            if (v == null) return false;
+            at = v.t.position;
+            if (v.data.kind == ObjKind.Marker) yaw = v.t.eulerAngles.y;
+            return true;
+        }
+
+        public bool IsVisible(string id)
+        {
+            if (id == ActionCatalog.Player) return true;
+            foreach (var s in story.scenes)
+            {
+                var o = s.Find(id);
+                for (int guard = 0; o != null && guard < 64; guard++) { if (o.hidden) return false; if (string.IsNullOrEmpty(o.parent)) return true; o = s.Find(o.parent); if (o == null) return true; }
+            }
+            return false;
+        }
+
+        // ---- Things the runner tells us ----
+
+        List<(ItemDef, int)> Bag()
+        {
+            var l = new List<(ItemDef, int)>();
+            foreach (var i in story.items) if (runner.Count(i.id) > 0) l.Add((i, runner.Count(i.id)));
+            return l;
+        }
+
+        public void Notify(string message) => hud.Notice(message);
+        void IStoryHost.ObjectivesChanged() => hud.Objectives(runner.objectives);
+        void IStoryHost.ItemsChanged() => hud.Items(Bag());
+        public void Problem(string message, Exception e) { Debug.LogException(e); if (options.testing) hud.Notice(message); }
+
+        void IStoryHost.ShowEnding(string name, string text, string mood)
+        {
+            ended = true;
+            StoryStore.AddEnding(story.id, name);
+            var all = ActionCatalog.Endings(story);
+            int found = StoryStore.Endings(story.id).FindAll(all.Contains).Count;
+            hud.HideLine(); hud.Prompt(null);
+            hud.Ending(name, text, mood, Mathf.Max(1, found), all.Count, options.testing, options.restart, options.leave);
+        }
+
+        // ---- Actions ----
+
+        static readonly IEnumerator Nothing = new List<object>().GetEnumerator();
+
+        IEnumerator IStoryHost.Perform(StoryAction a, FlowContext c)
+        {
+            var work = Do(a, c);
+            var def = ActionCatalog.Get(a.type);
+            // "Wait until done" off, or an action without that option, carries on in the background.
+            if (def?.Arg("wait") != null && a.Bool("wait")) return work;
+            var f = new Flow(work);
+            Run(f);
+            if (!f.Done) jobs.Add(f);
+            return Nothing;
+        }
+
+        IEnumerator Do(StoryAction a, FlowContext c)
+        {
+            switch (a.type)
+            {
+                case "subtitle":
+                {
+                    var text = runner.Fill(a.Str("text"));
+                    hud.Subtitle(text); subtitle = text;
+                    yield return a.Num("seconds");
+                    if (subtitle == text) hud.Subtitle(null);
+                    break;
+                }
+                case "title":
+                {
+                    string main = runner.Fill(a.Str("title")), sub = runner.Fill(a.Str("sub")); float hold = a.Num("seconds");
+                    for (float t = 0f; t < hold; t += dt) { hud.Title(main, sub, Mathf.Clamp01(Mathf.Min(t / 0.6f, (hold - t) / 0.6f))); yield return null; }
+                    hud.Title(null, null, 0f);
+                    break;
+                }
+                case "anim":
+                {
+                    var p = Find(a.Str("who"), c); if (p == null) { Missing(a, "character"); break; }
+                    float s = a.Num("seconds");
+                    p.Halt(); p.view.Play(a.Str("anim"), s);
+                    if (p.obj != null && s <= 0f) p.obj.data.actor.anim = a.Str("anim");
+                    p.directed++;
+                    try { yield return Mathf.Min(s, 60f); } finally { p.directed--; }
+                    break;
+                }
+                case "expression":
+                {
+                    var p = Find(a.Str("who"), c); if (p == null) { Missing(a, "character"); break; }
+                    p.view.expression = a.Str("expression");
+                    if (p.obj != null) p.obj.data.actor.expression = p.view.expression;
+                    break;
+                }
+                case "walk":
+                {
+                    var p = Find(a.Str("who"), c); if (p == null) { Missing(a, "character"); break; }
+                    if (!Spot(a.Str("to"), c, out var to, out var yaw)) { Missing(a, "destination"); break; }
+                    bool person = Find(a.Str("to"), c) != null;
+                    p.directed++;
+                    try
+                    {
+                        p.view.StopPlaying();
+                        if (PoseNames.IsHeld(p.view.anim)) p.view.anim = "Idle";
+                        p.WalkTo(to, a.Str("speed"), person ? 1.1f : 0f);
+                        while (p.Walking && p.Present) yield return null;
+                        if (person) p.TurnTo(to); else if (yaw.HasValue) p.TurnTo(p.t.position + Quaternion.Euler(0, yaw.Value, 0) * Vector3.forward);
+                        while (p.Turning && p.Present) yield return null;
+                    }
+                    finally { p.directed--; }
+                    break;
+                }
+                case "face":
+                {
+                    var p = Find(a.Str("who"), c); if (p == null) { Missing(a, "character"); break; }
+                    var other = Find(a.Str("to"), c);
+                    if (!Spot(a.Str("to"), c, out var to, out _)) { Missing(a, "target"); break; }
+                    p.TurnTo(to); if (other != null) p.view.lookAt = other.Eyes;
+                    while (p.Turning && p.Present) yield return null;
+                    break;
+                }
+                case "behaviour": { var p = Find(a.Str("who"), c); if (p == null || p.IsPlayer) Missing(a, "character"); else p.SetBehaviour(a.Str("behaviour")); break; }
+                case "outfit":
+                {
+                    var p = Find(a.Str("who"), c); var d = story.Character(a.Str("design"));
+                    if (p == null || d == null) { Missing(a, "design"); break; }
+                    p.view.Set(d);
+                    if (p.IsPlayer) story.player.design = d.id; else p.obj.data.actor.design = d.id;
+                    break;
+                }
+
+                case "show": yield return Appear(a, c); break;
+                case "hide": yield return Vanish(a, c); break;
+                case "clone": yield return Copies(a, c); break;
+                case "move":
+                {
+                    var v = Thing(a.Str("what"), c); if (v == null) { Missing(a, "object"); break; }
+                    Vector3 from = v.data.pos, to;
+                    if (a.Str("mode") == "To a place")
+                    {
+                        if (!Spot(a.Str("to"), c, out var at, out _)) { Missing(a, "place"); break; }
+                        to = v.t.parent.InverseTransformPoint(at);
+                    }
+                    else to = from + v.t.parent.InverseTransformVector(a.Vec("by"));
+                    yield return Tween(v, a, k => v.data.pos = Vector3.LerpUnclamped(from, to, k));
+                    break;
+                }
+                case "rotate":
+                {
+                    var v = Thing(a.Str("what"), c); if (v == null) { Missing(a, "object"); break; }
+                    var by = a.Vec("by"); var from = MathX.Euler(v.data.rot);
+                    // Turning about the object's own axes, one axis at a time, so 360 degrees really is a full turn.
+                    yield return Tween(v, a, k => v.data.rot = MathX.ToEuler(from * Quaternion.Euler(by * k)));
+                    break;
+                }
+                case "resize":
+                {
+                    var v = Thing(a.Str("what"), c); if (v == null) { Missing(a, "object"); break; }
+                    Vector3 from = v.data.scale, to = from * Mathf.Max(0.01f, a.Num("size"));
+                    yield return Tween(v, a, k => v.data.scale = Vector3.LerpUnclamped(from, to, k));
+                    break;
+                }
+                case "paint": yield return Paint(a, c); break;
+                case "motion": { var v = Thing(a.Str("what"), c); if (v == null) Missing(a, "object"); else v.SetMotion(a.Str("motion"), a.Num("speed"), a.Num("amount")); break; }
+                case "physics":
+                {
+                    var v = Thing(a.Str("what"), c); if (v == null) { Missing(a, "object"); break; }
+                    // Every shape in a group breaks away on its own.
+                    foreach (var x in world.Tree(v)) if (x.data.kind == ObjKind.Shape) x.Drop(a.Vec("push"));
+                    yield return 1.5f;
+                    nav.Changed();
+                    break;
+                }
+                case "effect":
+                {
+                    var p = Find(a.Str("at"), c); var v = Thing(a.Str("at"), c);
+                    if (p == null && v == null) { Missing(a, "place"); break; }
+                    var at = p != null ? p.t.position + Vector3.up * (a.Str("effect") == "Dust" || a.Str("effect") == "Fire" ? 0.1f : p.view.Height * 0.6f) : v.Centre;
+                    Effects.Burst(world.root, at, a.Str("effect"), a.Num("size"), a.Col("color"), a.Num("seconds"));
+                    break;
+                }
+
+                case "teleport":
+                {
+                    var p = Find(a.Str("who"), c); if (p == null) { Missing(a, "character"); break; }
+                    if (!Spot(a.Str("to"), c, out var at, out var yaw)) { Missing(a, "place"); break; }
+                    if (Navigator.Ground(at, out var y, 0.6f, 4f)) at.y = y;
+                    p.Put(at, yaw);
+                    if (p.IsPlayer && camera.OnPlayer) camera.Snap(yaw ?? p.t.eulerAngles.y);
+                    break;
+                }
+                case "view": player.firstPerson = a.Str("view") == "First person"; break;
+
+                case "camera":
+                {
+                    var v = Thing(a.Str("camera"), c); if (v == null) { Missing(a, "camera"); break; }
+                    camera.Place(v, a.Num("seconds"), a.Bool("bars"), Thing(a.Str("look"), c), Find(a.Str("look"), c));
+                    yield return a.Num("seconds");
+                    break;
+                }
+                case "camera_back": camera.Back(a.Num("seconds")); yield return a.Num("seconds"); break;
+                case "shake": camera.Shake(a.Num("strength"), a.Num("seconds")); break;
+                case "fade":
+                {
+                    var to = a.Str("to") == "White" ? Color.white : a.Str("to") == "Red" ? new Color(0.55f, 0.02f, 0.02f) : a.Str("to") == "Clear" ? Color.clear : Color.black;
+                    yield return FadeTo(to, a.Num("seconds"));
+                    break;
+                }
+
+                case "time": world.around.ChangeHour(a.Num("hour"), a.Num("seconds")); while (world.around.HourMoving) yield return null; break;
+                case "weather": world.around.ChangeWeather(a.Str("weather")); break;
+                case "light":
+                {
+                    var v = Thing(a.Str("light"), c); if (v?.data.light == null) { Missing(a, "light"); break; }
+                    var l = v.data.light; float from = l.intensity, to = a.Num("intensity"); Color was = l.color, now = a.Col("color");
+                    yield return Over(a.Num("seconds"), k => { l.intensity = Mathf.Lerp(from, to, k); l.color = Color.Lerp(was, now, k); v.ApplyLook(); });
+                    break;
+                }
+                case "sound":
+                {
+                    Vector3? at = null;
+                    if (Spot(a.Str("at"), c, out var from, out _)) at = from + Vector3.up;
+                    AudioBank.Play(a.Str("sound"), a.Num("volume"), a.Num("pitch"), at);
+                    break;
+                }
+                case "music": scene.env.music = a.Str("music"); AudioBank.Music(a.Str("music"), a.Num("volume"), a.Num("seconds")); break;
+                default: Notify("Unknown action: " + a.type); break;
+            }
+        }
+
+        string subtitle;
+        StoryScene scene => world.scene;
+
+        void Missing(StoryAction a, string what)
+        {
+            if (options.testing) hud.Notice("\"" + (ActionCatalog.Get(a.type)?.label ?? a.type) + "\" has no " + what + " set.");
+        }
+
+        IEnumerator Over(float seconds, Action<float> step)
+        {
+            for (float t = 0f; t < 1f;)
+            {
+                t = seconds <= 0f ? 1f : Mathf.Min(1f, t + dt / seconds);
+                step(t);
+                if (t < 1f) yield return null;
+            }
+        }
+
+        IEnumerator Tween(ObjectView v, StoryAction a, Action<float> step)
+        {
+            bool wasFree = v.body != null && !v.body.isKinematic;
+            if (wasFree) v.body.isKinematic = true;
+            var ease = a.Str("ease");
+            yield return Over(a.Num("seconds"), k => { step(MathX.Ease(ease, k)); v.Place(); });
+            if (wasFree && v.body != null) v.body.isKinematic = false;
+            nav.Changed();
+        }
+
+        IEnumerator Appear(StoryAction a, FlowContext c)
+        {
+            var v = Thing(a.Str("what"), c); if (v == null) { Missing(a, "object"); yield break; }
+            if (Spot(a.Str("at"), c, out var at, out var yaw))
+            {
+                var p = Find(v.data.id, c);
+                if (p != null) p.Put(at, yaw); else v.MoveTo(at, yaw.HasValue ? Quaternion.Euler(0, yaw.Value, 0) : (Quaternion?)null);
+            }
+            yield return Reveal(v, a.Str("style"));
+        }
+
+        IEnumerator Reveal(ObjectView v, string style)
+        {
+            v.data.hidden = false;
+            v.go.SetActive(true);
+            nav.Changed();
+            var tree = world.Tree(v);
+            world.Fade(tree, 1f); v.pop = 1f; v.Place();
+            foreach (var x in tree) if (x.data.kind == ObjKind.Sound && x.data.sound.autoplay && !x.sound.isPlaying) x.PlaySound();
+            switch (style)
+            {
+                case "Pop in":
+                    AudioBank.Play("Pop", 0.35f, 1f, v.t.position);
+                    yield return Over(0.4f, k => { float b = k - 1f; v.pop = Mathf.Max(0.001f, 1f + 2.7f * b * b * b + 1.7f * b * b); v.Place(); });
+                    v.pop = 1f; v.Place();
+                    break;
+                case "Fade in": yield return Over(0.9f, k => world.Fade(tree, k)); break;
+                case "Puff of smoke": Puff(v); break;
+            }
+        }
+
+        void Puff(ObjectView v)
+        {
+            float size = v.Bounds(out var b) ? Mathf.Clamp(b.size.magnitude * 0.4f, 0.6f, 4f) : 1f;
+            Effects.Burst(world.root, v.Centre, "Smoke", size, Color.white, 0.2f);
+        }
+
+        IEnumerator Vanish(StoryAction a, FlowContext c)
+        {
+            // Left empty, it hides whatever this trigger is attached to.
+            var id = a.Str("what");
+            var v = Thing(id, c);
+            if (v == null && id == "") { var t = world.Get(c.triggerId); v = t == null ? null : world.Get(t.data.parent) ?? t; }
+            if (v == null) { Missing(a, "object"); yield break; }
+            if (v.data.hidden) yield break;
+            v.data.hidden = true;                                  // conditions see it as gone straight away
+            var tree = world.Tree(v);
+            switch (a.Str("style"))
+            {
+                case "Pop out": yield return Over(0.25f, k => { v.pop = Mathf.Max(0.001f, 1f - k * k); v.Place(); }); break;
+                case "Fade out": yield return Over(0.8f, k => world.Fade(tree, 1f - k)); break;
+                case "Puff of smoke": Puff(v); break;
+            }
+            if (!v.data.hidden) yield break;                       // shown again in the meantime
+            v.go.SetActive(false); v.pop = 1f; world.Fade(tree, 1f); v.Place();
+            nav.Changed();
+        }
+
+        IEnumerator Copies(StoryAction a, FlowContext c)
+        {
+            var v = Thing(a.Str("what"), c); if (v == null) { Missing(a, "object"); yield break; }
+            int count = Mathf.Clamp((int)a.Num("count"), 1, 20);
+            if (world.All.Count > 4000) { Notify("Too many copies have been made."); yield break; }
+            bool placed = Spot(a.Str("at"), c, out var at, out var yaw);
+            for (int i = 0; i < count; i++)
+            {
+                var copies = StoryJson.CopyObjects(world.Tree(v).ConvertAll(x => x.data), out _);
+                copies[0].hidden = false; copies[0].parent = v.data.parent;
+                world.Add(copies);
+                var n = world.Get(copies[0].id);
+                var r = Random.insideUnitCircle * a.Num("spread");
+                n.MoveTo((placed ? at : v.t.position) + new Vector3(r.x, 0, r.y), yaw.HasValue ? Quaternion.Euler(0, yaw.Value, 0) : v.t.rotation);
+                foreach (var o in copies) { Meet(world.Get(o.id)); if (o.trigger != null) runner.AddTrigger(o); }
+                var f = new Flow(Reveal(n, "Pop in"));
+                Run(f); if (!f.Done) jobs.Add(f);
+                yield return 0.06f;
+            }
+        }
+
+        IEnumerator Paint(StoryAction a, FlowContext c)
+        {
+            var v = Thing(a.Str("what"), c); if (v == null) { Missing(a, "object"); yield break; }
+            var to = a.Col("color"); float glow = a.Num("glow");
+            var tree = world.Tree(v);
+            var was = tree.ConvertAll(x => x.data.shape != null ? x.data.shape.surface.color : x.data.light != null ? x.data.light.color : x.data.text != null ? x.data.text.color : Color.white);
+            var lit = tree.ConvertAll(x => x.data.shape != null ? x.data.shape.surface.glow : 0f);
+            yield return Over(a.Num("seconds"), k =>
+            {
+                for (int i = 0; i < tree.Count; i++)
+                {
+                    var d = tree[i].data; var col = Color.Lerp(was[i], to, k);
+                    if (d.shape != null) { d.shape.surface.color = col; d.shape.surface.glow = Mathf.Lerp(lit[i], glow, k); tree[i].PaintNow(); }
+                    else if (d.light != null) { d.light.color = col; tree[i].ApplyLook(); }
+                    else if (d.text != null) { d.text.color = col; tree[i].PaintNow(); }
+                }
+            });
+        }
+    }
+}
