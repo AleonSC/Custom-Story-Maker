@@ -11,7 +11,7 @@ namespace StoryMaker.UI
     public sealed class EditorTools
     {
         public Tool tool = Tool.Move;
-        public bool snap = true, local, showHelpers = true;
+        public bool snap = true, local, showHelpers = true, seeInside;
         public float grid = 0.25f, angle = 15f;
         public event Action Changed;
         public void Notify() => Changed?.Invoke();
@@ -125,7 +125,7 @@ namespace StoryMaker.UI
             var pick = Ui.Dropdown(model.scene.id, scenes, model.OpenScene); pick.AddToClassList("scene-pick");
             VisualElement more = null;
             more = Ui.IconBtn("dots", () => Popups.Commands(more,
-                ("plus", "New scene", () => Popups.Ask("New scene", "What is this place called?", "Scene " + (story.scenes.Count + 1), "Create", n => model.AddScene(n))),
+                ("plus", "New scene", () => StoryDialogs.NewScene(model, (n, place) => { if (place != null) { tools.seeInside = true; tools.Notify(); } model.AddScene(n, place); })),
                 ("edit", "Rename", () => Popups.Ask("Rename scene", "Name", model.scene.name, "Rename", n => model.Edit("rename scene", () => model.scene.name = n, Change.Structure))),
                 ("copy", "Duplicate", () => model.DuplicateScene()),
                 ("flag", "Start the story here", () => { model.Edit("start scene", () => model.story.startScene = model.scene.id, Change.Structure); Popups.Toast("The story now starts in " + model.scene.name, "flag"); }),
@@ -143,7 +143,8 @@ namespace StoryMaker.UI
             snapMore = Ui.IconBtn("down", () => Popups.Commands(snapMore, SnapItem(0.05f), SnapItem(0.1f), SnapItem(0.25f), SnapItem(0.5f), SnapItem(1f)), "Snap size", "thin");
             toolbar.Add(Ui.Box("seg", snap, snapMore));
             toolbar.Add(Ui.Box("seg", Ui.IconBtn("globe", () => { tools.local = !tools.local; tools.Notify(); }, tools.local ? "Moving along the object's own directions (X)" : "Moving along world directions (X)", tools.local ? null : "on"),
-                Ui.IconBtn("eye", () => { tools.showHelpers = !tools.showHelpers; tools.Notify(); }, "Show triggers, markers and other helpers (H)", tools.showHelpers ? "on" : null)));
+                Ui.IconBtn("eye", () => { tools.showHelpers = !tools.showHelpers; tools.Notify(); }, "Show triggers, markers and other helpers (H)", tools.showHelpers ? "on" : null),
+                Ui.IconBtn("roof", () => { tools.seeInside = !tools.seeInside; tools.Notify(); }, "See inside: hide roofs while you build (T)", tools.seeInside ? "on" : null)));
             toolbar.Add(Ui.Box("seg", Ui.IconBtn("undo", () => model.Undo(), "Undo (Ctrl+Z)"), Ui.IconBtn("redo", () => model.Redo(), "Redo (Ctrl+Y)")));
 
             toolbar.Add(Ui.Gap());
@@ -225,7 +226,7 @@ namespace StoryMaker.UI
             }
             else
             {
-                tile = Ui.Box("tile", pic, Ui.Text(e.name, "tile-name"));
+                tile = Ui.Box(e.group == SetPieces.PlaceCategory ? "tile big" : "tile", pic, Ui.Text(e.name, "tile-name"));
                 Picture(pic, e.pictureKey, model.story);
             }
             Ui.OnClick(tile, () => host.BeginPlace(e));
@@ -250,6 +251,7 @@ namespace StoryMaker.UI
             {
                 case "shape": Pictures.Fill(e, key, 96, () => Thumbnailer.Shape(name, Hex.Parse("#CFC8BA"), 96)); break;
                 case "piece": Pictures.Fill(e, key, 96, () => Thumbnailer.Objects(SetPieces.Build(name), 96)); break;
+                case "place": Pictures.Fill(e, key, 176, () => Thumbnailer.Place(SetPieces.Build(name), 176)); break;
                 case "own":
                 {
                     var p = story.pieces.Find(x => x.id == name);

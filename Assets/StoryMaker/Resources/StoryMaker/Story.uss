@@ -149,6 +149,10 @@
 .tile:hover { background-color: #343B4C; }
 .tile-pic { width: 62px; height: 62px; align-items: center; justify-content: center; }
 .tile-name { font-size: 11px; max-width: 88px; margin-top: 4px; letter-spacing: -0.6px; }
+.tile.big { width: 135px; height: 134px; }
+.tile.big .tile-pic { width: 104px; height: 104px; }
+.tile.big .tile-name { max-width: 128px; }
+.tile.on { background-color: #2B4A78; }
 .tile.line { width: 276px; height: 46px; flex-direction: row; padding: 0 8px; }
 .tile.line .tile-pic { width: 30px; height: 30px; border-radius: 8px; margin-right: 10px; background-color: #303645; }
 .tile.line .tile-name { font-size: 13px; max-width: 205px; margin-top: 0; }
@@ -246,6 +250,8 @@
 .dialog { width: 580px; max-height: 84%; background-color: #1A1D25; border-radius: 12px; border-width: 1px; border-color: #3A4254; }
 .dialog.small { width: 420px; }
 .dialog.items { width: 720px; }
+.dialog.places { width: 756px; }
+.dialog.places .dialog-body > .col { flex-shrink: 1; min-height: 0; }
 .dialog.wide-dialog { width: 860px; }
 .dialog-head { flex-direction: row; align-items: center; height: 52px; padding: 0 10px 0 20px; flex-shrink: 0; }
 .dialog-title { font-size: 17px; -unity-font-style: bold; }

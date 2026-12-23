@@ -30,6 +30,41 @@ namespace StoryMaker.UI
             Popups.Dialog("Story settings", box);
         }
 
+        // ---- New scene ----
+
+        /// <summary>Asks for a name and for the place to start from. The place is null for an empty scene.</summary>
+        public static void NewScene(EditorModel m, Action<string, string> done)
+        {
+            string place = null, given = "Scene " + (m.story.scenes.Count + 1), name = given;
+            Action close = null; VisualElement picked = null;
+            void Create() { if (name.Trim().Length == 0) return; close(); done(name.Trim(), place); }
+            var input = Ui.Input(name, v => name = v);
+            input.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { e.StopPropagation(); Create(); } }, TrickleDown.TrickleDown);
+            var tiles = Ui.Box("tiles");
+            void Offer(string piece)
+            {
+                var pic = Ui.Box("tile-pic"); pic.pickingMode = PickingMode.Ignore;
+                if (piece == null) pic.Add(new Icon("plus", 26)); else EditorScreen.Picture(pic, "place:" + piece, m.story);
+                var tile = Ui.Box("tile big", pic, Ui.Text(piece ?? "Empty", "tile-name"));
+                void Pick()
+                {
+                    picked?.RemoveFromClassList("on"); picked = tile; tile.AddToClassList("on"); place = piece;
+                    // Follow the choice until a name has been typed in.
+                    if (name != given) return;
+                    string first = piece ?? "Scene " + (m.story.scenes.Count + 1); given = first;
+                    for (int n = 2; m.story.scenes.Exists(s => s.name == given); n++) given = first + " " + n;
+                    name = given; input.SetValueWithoutNotify(name);
+                }
+                Ui.OnClick(tile, Pick);
+                tiles.Add(tile);
+                if (piece == null) Pick();
+            }
+            Offer(null); foreach (var p in SetPieces.Places) Offer(p.piece);
+            var scroll = Ui.Scroll("dialog-scroll"); scroll.Add(tiles);
+            close = Popups.Dialog("New scene", Ui.Col(Ui.Field("Name", input), Ui.Text("Start from", "sub-title"), scroll), "places", null, Ui.Btn("Cancel", null, () => close()), Ui.Btn("Create", null, Create, "primary"));
+            input.schedule.Execute(() => { input.Focus(); input.SelectAll(); }).StartingIn(30);
+        }
+
         // ---- Variables ----
 
         static readonly List<Opt> Types = new List<Opt> { new Opt("YesNo", "Yes / no"), new Opt("Number", "Number"), new Opt("Text", "Text") };
@@ -168,7 +203,7 @@ namespace StoryMaker.UI
                 for (int i = 0; i < pairs.Length; i += 2) box.Add(Ui.Box("help-row", Ui.Box("key", Ui.Text(pairs[i], "key-text")), Ui.Text(pairs[i + 1], "wrap grow")));
             }
             Block("Looking around", "Right-drag", "Look", "WASD / QE", "Fly while holding right mouse (Shift = faster)", "Middle-drag", "Slide sideways", "Scroll", "Zoom", "Alt + drag", "Orbit", "F", "Focus on the selection");
-            Block("Editing", "Q W E R", "Select, move, rotate, resize", "Click / Shift", "Select / add to selection", "Double-click", "Select one part inside a group", "Drag a box", "Select several (Select tool)", "G / X / H", "Snapping / directions / helpers", "Ctrl + D", "Duplicate", "Ctrl + C / V", "Copy / paste (also between stories)", "Ctrl + G", "Group (Ctrl + Shift + G to ungroup)", "Del", "Delete", "Ctrl + Z / Y", "Undo / redo", "Page Up / Down", "Raise / lower", "End", "Drop to the ground");
+            Block("Editing", "Q W E R", "Select, move, rotate, resize", "Click / Shift", "Select / add to selection", "Double-click", "Select one part inside a group", "Drag a box", "Select several (Select tool)", "G / X / H", "Snapping / directions / helpers", "T", "See inside: hide roofs", "Ctrl + D", "Duplicate", "Ctrl + C / V", "Copy / paste (also between stories)", "Ctrl + G", "Group (Ctrl + Shift + G to ungroup)", "Del", "Delete", "Ctrl + Z / Y", "Undo / redo", "Page Up / Down", "Raise / lower", "End", "Drop to the ground");
             Block("Playing", "F5 / F6", "Play from the start / from here", "WASD, Shift, Space", "Walk, run, jump", "E", "Use", "V", "Switch first / third person", "Esc", "Pause, or back to the editor");
             Popups.Dialog("Controls", box);
         }

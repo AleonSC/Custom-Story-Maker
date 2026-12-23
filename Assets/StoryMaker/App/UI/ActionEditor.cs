@@ -345,8 +345,8 @@ namespace StoryMaker.UI
                     return Wrap(Ui.Dropdown(v, l, x =>
                     {
                         if (x != "@new") { set(x); return; }
-                        Popups.Ask("New scene", "What is this place called?", "Scene " + (model.story.scenes.Count + 1), "Create", n =>
-                            model.Edit("new scene", () => { var s = StoryFactory.NewScene(n); model.story.scenes.Add(s); a.args[arg.key] = s.id; }, Change.Structure));
+                        StoryDialogs.NewScene(model, (n, place) =>
+                            model.Edit("new scene", () => { var s = StoryFactory.NewScene(n, place); model.story.scenes.Add(s); a.args[arg.key] = s.id; }, Change.Structure));
                     }));
                 }
                 case ArgKind.Design:

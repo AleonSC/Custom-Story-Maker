@@ -103,7 +103,11 @@ namespace StoryMaker
             if (c != Change.Value) { outlineKey = null; helpersStale = true; }
         }
 
-        void OnTools() { if (world.showHelpers != Tools.showHelpers) { world.ShowHelpers(Tools.showHelpers); helpersStale = true; } }
+        void OnTools()
+        {
+            if (world.showHelpers != Tools.showHelpers) { world.ShowHelpers(Tools.showHelpers); helpersStale = true; }
+            if (world.roofsOff != Tools.seeInside) { world.HideRoofs(Tools.seeInside); outlineKey = null; helpersStale = true; }
+        }
 
         // ---- The app's side of things ----
 
@@ -164,24 +168,36 @@ namespace StoryMaker
             var v = start != null ? world.Get(start.id) : null;
             pivot = v != null ? v.t.position + Vector3.up : Vector3.up;
             yaw = v != null ? v.t.eulerAngles.y + 20f : 20f; pitch = 22f;
-            at = pivot - Forward * 10f; glide = 1f; through = null;
+            float back = 10f;
+            // A scene that is one furnished building opens from above, showing all of it.
+            if (Tools.seeInside && model.scene.objects.Exists(o => o.kind == ObjKind.Group && string.IsNullOrEmpty(o.parent) && SetPieces.IsRoof(o)) && Extent(model.scene.objects.ConvertAll(o => o.id), out var all))
+            {
+                pivot = all.center; pitch = 52f; back = Mathf.Clamp(all.extents.magnitude * 2f, 10f, 60f);
+            }
+            at = pivot - Forward * back; glide = 1f; through = null;
         }
 
         /// <summary>Moves the view so the selection (or the whole scene) fills it.</summary>
         public void Frame()
         {
-            var b = new Bounds(); bool any = false;
-            foreach (var id in model.selection.Count > 0 ? model.selection : model.scene.objects.ConvertAll(o => o.id))
-            {
-                var v = world.Get(id); if (v == null) continue;
-                if (!v.Bounds(out var x)) x = new Bounds(v.t.position, Vector3.one);
-                if (!any) { b = x; any = true; } else b.Encapsulate(x);
-            }
-            if (!any) return;
+            if (!Extent(model.selection.Count > 0 ? model.selection : model.scene.objects.ConvertAll(o => o.id), out var b)) return;
             LeaveCamera(false);
             pivot = b.center;
             float far = Mathf.Clamp(b.extents.magnitude * 2.3f, 1.6f, 120f);
             Glide(b.center - Forward * far, Facing);
+        }
+
+        /// <summary>The box around some objects, leaving out what is switched off.</summary>
+        bool Extent(IEnumerable<string> ids, out Bounds b)
+        {
+            b = new Bounds(); bool any = false;
+            foreach (var id in ids)
+            {
+                var v = world.Get(id); if (v == null) continue;
+                if (!v.Bounds(out var x)) { if (!v.go.activeInHierarchy) continue; x = new Bounds(v.t.position, Vector3.one); }
+                if (!any) { b = x; any = true; } else b.Encapsulate(x);
+            }
+            return any;
         }
 
         void Glide(Vector3 to, Quaternion rot) { glideFrom = at; glideFromRot = Facing; glideTo = to; glideRot = rot; glide = 0f; }
@@ -495,6 +511,7 @@ namespace StoryMaker
                 var e = placing;
                 ghost.Dispose(); ghost = null;
                 model.Add(list);
+                if (e.group == SetPieces.PlaceCategory && !Tools.seeInside && list.Exists(SetPieces.IsRoof)) { Tools.seeInside = true; Tools.Notify(); Popups.Toast("Roofs are hidden while you build. Press T to see them.", "roof"); }
                 if (more) { placing = e; MakeGhost(); placeTurn = turned; }
                 else { placing = null; screen.SetHint(null); if (Tools.tool == Tool.Select) Tools.Set(Tool.Move); }
             }
@@ -565,6 +582,7 @@ namespace StoryMaker
             else if (Keys.Down(Key.G)) { Tools.snap = !Tools.snap; Tools.Notify(); }
             else if (Keys.Down(Key.X)) { Tools.local = !Tools.local; Tools.Notify(); }
             else if (Keys.Down(Key.H)) { Tools.showHelpers = !Tools.showHelpers; Tools.Notify(); }
+            else if (Keys.Down(Key.T)) { Tools.seeInside = !Tools.seeInside; Tools.Notify(); }
             else if (Keys.Down(Key.F)) Frame();
             else if (Keys.Down(Key.Delete) || Keys.Down(Key.Backspace)) model.DeleteSelection();
             else if (Keys.Down(Key.End)) DropToGround();

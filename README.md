@@ -14,7 +14,8 @@ To make a standalone app: **Story Maker > Build for this computer...**
 
 | | |
 |---|---|
-| **Buildings** | Over 90 shapes and 95 ready-made set pieces: houses, castles, shops, furniture, nature, street and fantasy props. Group shapes and save them as your own pieces. |
+| **Places** | 17 furnished settings: subway station, gas station, supermarket, hotel, diner, hospital, city street and more. Pick one for a new scene (**...** > **New scene**) or drop it in from **Set pieces**. |
+| **Buildings** | 99 shapes and 140 smaller set pieces: houses, castles, shop fittings, furniture, vehicles, nature and fantasy props. Group shapes and save them as your own pieces. |
 | **Characters** | Male and female base. Sliders, hair, clothes, colours, plus any shape stuck to any body part. |
 | **Triggers** | Areas that run steps when the player walks in, leaves or presses E. Also timers, scene starts and conditions. |
 | **Steps** | Dialogue, animations, characters appearing, spawning, moving, camera shots, weather, sounds, items and more. |
@@ -31,6 +32,7 @@ To make a standalone app: **Story Maker > Build for this computer...**
 | Turn while placing | `R` |
 | Group / ungroup | `Ctrl+G` / `Ctrl+Shift+G` |
 | Edit one part of a group | Double-click it |
+| See inside (hide roofs) | `T` |
 | Play from start / from here | `F5` / `F6` |
 
 | Playing | |

@@ -13,6 +13,7 @@ namespace StoryMaker
         public Story story { get; private set; }
         public StoryScene scene { get; private set; }
         public bool showHelpers = true;
+        public bool roofsOff { get; private set; }
 
         readonly Dictionary<string, ObjectView> views = new Dictionary<string, ObjectView>();
         readonly Dictionary<Collider, ObjectView> owners = new Dictionary<Collider, ObjectView>();
@@ -99,6 +100,7 @@ namespace StoryMaker
                 v.Apply(o);
                 if (!editing) v.go.SetActive(!o.hidden);
             }
+            Roofs();
             Around();
         }
 
@@ -128,6 +130,7 @@ namespace StoryMaker
                 v.signature = null;
                 v.Apply(o);
             }
+            Roofs();
             Around();
         }
 
@@ -144,6 +147,15 @@ namespace StoryMaker
         {
             showHelpers = on;
             foreach (var v in list) if (v.data.kind == ObjKind.Trigger) v.ApplyLook();
+        }
+
+        /// <summary>Editing only: leaves out roofs and ceilings so rooms can be furnished from above.</summary>
+        public void HideRoofs(bool off) { roofsOff = off; Roofs(); }
+
+        void Roofs()
+        {
+            if (!editing) return;
+            foreach (var v in list) { bool on = !(roofsOff && SetPieces.IsRoof(v.data)); if (v.go.activeSelf != on) v.go.SetActive(on); }
         }
 
         /// <summary>Adds copies made while playing.</summary>

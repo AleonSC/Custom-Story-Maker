@@ -16,6 +16,15 @@ namespace StoryMaker
 
         public static Color32[] Objects(List<SceneObject> objects, int size) => Render(Collect(objects), size);
 
+        /// <summary>A place from higher up and with its own roof off, so the picture shows what is inside.</summary>
+        public static Color32[] Place(List<SceneObject> objects, int size)
+        {
+            var off = objects.FindAll(o => o.kind == ObjKind.Group && o.parent == objects[0].id && SetPieces.IsRoof(o)).ConvertAll(o => o.id);
+            var seen = objects.FindAll(o => !off.Contains(o.id));
+            foreach (var o in objects) if (off.Contains(o.parent)) { off.Add(o.id); seen.Remove(o); }
+            return Render(Collect(seen), size, -24, off.Count > 0 ? 46 : 32);
+        }
+
         static List<Item> Collect(List<SceneObject> objects)
         {
             var l = new List<Item>();

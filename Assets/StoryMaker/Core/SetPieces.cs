@@ -74,7 +74,7 @@ namespace StoryMaker
     public sealed class PieceInfo { public string name, category; public Func<List<SceneObject>> build; }
 
     /// <summary>Ready-made props built from the same shapes authors use, so every one can be taken apart and changed.</summary>
-    public static class SetPieces
+    public static partial class SetPieces
     {
         public static readonly List<PieceInfo> All = new List<PieceInfo>();
         const string WoodCol = "#9A6B42", DarkWood = "#5F4029", Leaf = "#5E8C3E", StoneCol = "#8E8A84", Iron = "#2E3236", Steel = "#C8CCD0", Gold = "#D8B04A", Glass = "#BFE3F06E";
@@ -88,6 +88,9 @@ namespace StoryMaker
             return info.build();
         }
 
+        /// <summary>Roofs and ceilings go by their name, so the editor can leave them out to show the rooms below.</summary>
+        public static bool IsRoof(SceneObject o) => o.name.IndexOf("roof", System.StringComparison.OrdinalIgnoreCase) >= 0;
+
         /// <summary>Adds a set piece to a scene and returns its root group.</summary>
         public static SceneObject AddTo(List<SceneObject> scene, string piece, Vector3 pos, float yaw = 0, float scale = 1, string rename = null)
         {
@@ -98,14 +101,16 @@ namespace StoryMaker
             return objs[0];
         }
 
-        sealed class B
+        sealed partial class B
         {
             public readonly List<SceneObject> list = new List<SceneObject>();
             readonly string root;
+            /// <summary>Where the next parts are measured from.</summary>
+            public Vector3 at;
             public B(string name) { var g = Make.Group(name); list.Add(g); root = g.id; }
             public SceneObject S(string shape, Vector3 pos, Vector3 size, string color, string pattern = "Plain", Vector3 rot = default, string parent = null)
             {
-                var o = Make.Shape(shape, pos, size, color, pattern, rot, parent ?? root);
+                var o = Make.Shape(shape, parent == null ? pos + at : pos, size, color, pattern, rot, parent ?? root);
                 list.Add(o);
                 return o;
             }
@@ -140,12 +145,12 @@ namespace StoryMaker
                     S("Gable end", V((along / 2 - 0.1f) * s, rise / 2 - 0.02f, 0), V(span, rise, 0.196f), wall, wallPattern, V(0, 90, 0), g.id);
                 }
             }
-            public SceneObject Words(string text, Vector3 pos, float size, string color)
+            public SceneObject Words(string text, Vector3 pos, float size, string color, string parent = "")
             {
-                var t = Make.Obj(ObjKind.Text, "Sign text", pos); t.text = new TextDef { text = text, size = size, color = Hex.Parse(color) };
+                var t = Make.Obj(ObjKind.Text, "Sign text", pos, default, parent); t.text = new TextDef { text = text, size = size, color = Hex.Parse(color) };
                 return Add(t);
             }
-            public SceneObject Add(SceneObject o) { if (string.IsNullOrEmpty(o.parent)) o.parent = root; list.Add(o); return o; }
+            public SceneObject Add(SceneObject o) { if (string.IsNullOrEmpty(o.parent)) { o.parent = root; o.pos += at; } list.Add(o); return o; }
         }
 
         static void Piece(string category, string name, Action<B> build) =>
@@ -153,6 +158,8 @@ namespace StoryMaker
 
         static SetPieces()
         {
+            AddPlaces();
+
             // ---- Furniture ----
             Piece("Furniture", "Table", b =>
             {
@@ -284,6 +291,8 @@ namespace StoryMaker
                 b.S("Cylinder", V(0, 0.93f, -0.21f), V(0.03f, 0.12f, 0.03f), Steel).Shiny(0.9f, 0.9f); b.S("Half ring", V(0, 1.01f, -0.14f), V(0.16f, 0.07f, 0.03f), Steel, "Plain", V(0, 90, 0)).Shiny(0.9f, 0.9f); foreach (var s in Both) b.S("Sphere", V(0.1f * s, 0.9f, -0.21f), V(0.05f, 0.05f, 0.05f), Steel).Shiny(0.9f, 0.9f).Ghost();
             });
 
+            AddIndoorParts();
+
             // ---- Buildings ----
             Piece("Buildings", "Cottage", b =>
             {
@@ -306,16 +315,16 @@ namespace StoryMaker
                 b.S("Floor", V(0, 0.05f, 0), V(8.6f, 0.1f, 6.6f), "#B9B4AA", "Concrete"); b.S("Wall with door", V(-2, 1.5f, 3), V(4, 2.8f, 0.2f), wall, "Plaster"); b.S("Wall with two windows", V(2, 1.5f, 3), V(4, 2.8f, 0.2f), wall, "Plaster"); b.S("Wall with two windows", V(0, 1.5f, -3), V(8, 2.8f, 0.2f), wall, "Plaster");
                 foreach (var s in Both) b.S("Wall with window", V(3.89f * s, 1.5f, 0), V(5.98f, 2.8f, 0.2f), wall, "Plaster", V(0, 90, 0));
                 foreach (var x in new[] { 1.04f, 2.96f }) b.S("Window frame", V(x, 1.64f, 3), V(1.04f, 1.2f, 0.26f), dark);
-                b.S("Cube", V(0, 3, 0.2f), V(8.8f, 0.24f, 7.2f), dark); b.S("Cube", V(-1.4f, 4.3f, -0.6f), V(4.8f, 2.4f, 4.4f), "#A9784D", "Planks"); b.S("Cube", V(-1.4f, 5.6f, -0.5f), V(5.4f, 0.22f, 5), dark);
-                foreach (var x in new[] { -2.6f, -0.2f }) { b.S("Window frame", V(x, 4.35f, 1.62f), V(1.7f, 1.4f, 0.1f), dark); b.S("Cube", V(x, 4.35f, 1.6f), V(1.6f, 1.3f, 0.04f), glass).Shiny(0.95f).Glow(0.15f); }
-                b.S("Railing", V(2.65f, 3.6f, 3.65f), V(3.3f, 0.96f, 0.08f), dark); b.S("Railing", V(4.3f, 3.6f, 0.2f), V(6.9f, 0.96f, 0.08f), dark, "Plain", V(0, 90, 0));
+                var top = b.Add(Make.Group("Roof")).id; b.S("Cube", V(0, 3, 0.2f), V(8.8f, 0.24f, 7.2f), dark, "Plain", default, top); b.S("Cube", V(-1.4f, 4.3f, -0.6f), V(4.8f, 2.4f, 4.4f), "#A9784D", "Planks", default, top); b.S("Cube", V(-1.4f, 5.6f, -0.5f), V(5.4f, 0.22f, 5), dark, "Plain", default, top);
+                foreach (var x in new[] { -2.6f, -0.2f }) { b.S("Window frame", V(x, 4.35f, 1.62f), V(1.7f, 1.4f, 0.1f), dark, "Plain", default, top); b.S("Cube", V(x, 4.35f, 1.6f), V(1.6f, 1.3f, 0.04f), glass, "Plain", default, top).Shiny(0.95f).Glow(0.15f); }
+                b.S("Railing", V(2.65f, 3.6f, 3.65f), V(3.3f, 0.96f, 0.08f), dark, "Plain", default, top); b.S("Railing", V(4.3f, 3.6f, 0.2f), V(6.9f, 0.96f, 0.08f), dark, "Plain", V(0, 90, 0), top);
             });
             Piece("Buildings", "Shop", b =>
             {
                 const string wall = "#C9776A";
                 b.S("Floor", V(0, 0.05f, 0), V(6, 0.1f, 5), "#B9B4AA", "Tiles"); b.S("Wall with door", V(-1.2f, 1.6f, 2.4f), V(3.6f, 3, 0.2f), wall, "Bricks"); b.S("Wall with window", V(1.8f, 1.6f, 2.4f), V(2.4f, 3, 0.2f), wall, "Bricks"); b.S("Wall", V(0, 1.6f, -2.4f), V(6, 3, 0.2f), wall, "Bricks"); b.S("Cube", V(1.8f, 1.67f, 2.4f), V(0.98f, 1.22f, 0.03f), Glass).Shiny(0.95f);
                 foreach (var s in Both) b.S("Wall", V(2.89f * s, 1.6f, 0), V(4.78f, 3, 0.2f), wall, "Bricks", V(0, 90, 0));
-                b.S("Cube", V(0, 3.2f, 0), V(6, 0.2f, 5), "#5B5650", "Concrete"); b.S("Cube", V(0, 3.6f, 2.45f), V(6.1f, 0.8f, 0.16f), "#2F4A3C"); b.Words("SHOP", V(0, 3.6f, 2.55f), 0.5f, "#F5E6C0");
+                b.S("Cube", V(0, 3.2f, 0), V(6, 0.2f, 5), "#5B5650", "Concrete").Named("Roof"); b.S("Cube", V(0, 3.6f, 2.45f), V(6.1f, 0.8f, 0.16f), "#2F4A3C"); b.Words("SHOP", V(0, 3.6f, 2.55f), 0.5f, "#F5E6C0");
                 b.S("Cube", V(0, 2.72f, 3), V(5.8f, 0.06f, 1.25f), "#E8E2D2", "Stripes", V(20, 0, 0)); b.S("Cube", V(1.8f, 0.45f, 2.75f), V(1.8f, 0.5f, 0.4f), DarkWood, "Planks");
                 for (int i = 0; i < 5; i++) b.S("Rock", V(1.1f + i * 0.35f, 0.8f, 2.75f), V(0.4f, 0.36f, 0.36f), i % 2 == 0 ? Leaf : "#C65A6A", "Leaves", V(0, i * 70, 0)).Ghost();
             });
@@ -381,7 +390,7 @@ namespace StoryMaker
             {
                 const string wall = "#C98F5A", trim = "#F2EEE4";
                 b.S("Floor", V(0, 0.05f, 0), V(14, 0.1f, 8), "#C9C2B2", "Tiles"); foreach (var s in Both) { b.S("Wall with two windows", V(4.7f * s, 1.8f, 3.9f), V(4.6f, 3.4f, 0.2f), wall, "Bricks"); b.S("Wall with two windows", V(3.5f * s, 1.8f, -3.9f), V(7, 3.4f, 0.2f), wall, "Bricks"); b.S("Wall with window", V(6.89f * s, 1.8f, 0), V(7.78f, 3.4f, 0.2f), wall, "Bricks", V(0, 90, 0)); foreach (var x in Both) b.S("Window frame", V(4.7f * s + 1.104f * x, 1.97f, 3.9f), V(1.18f, 1.44f, 0.28f), trim, "Wood"); }
-                b.S("Wall with wide door", V(0, 1.8f, 3.9f), V(4.8f, 3.4f, 0.2f), wall, "Bricks"); b.S("Cube", V(0, 3.6f, 0), V(14.4f, 0.24f, 8.4f), trim, "Concrete"); foreach (var s in Both) b.S("Cube", V(0, 3.95f, 4 * s), V(14.2f, 0.5f, 0.2f), wall, "Bricks"); foreach (var s in Both) b.S("Cube", V(7 * s, 3.95f, 0), V(0.2f, 0.5f, 7.8f), wall, "Bricks");
+                b.S("Wall with wide door", V(0, 1.8f, 3.9f), V(4.8f, 3.4f, 0.2f), wall, "Bricks"); b.S("Cube", V(0, 3.6f, 0), V(14.4f, 0.24f, 8.4f), trim, "Concrete").Named("Roof"); foreach (var s in Both) b.S("Cube", V(0, 3.95f, 4 * s), V(14.2f, 0.5f, 0.2f), wall, "Bricks"); foreach (var s in Both) b.S("Cube", V(7 * s, 3.95f, 0), V(0.2f, 0.5f, 7.8f), wall, "Bricks");
                 b.S("Front steps", V(0, 0.05f, 5.75f), V(4.6f, 0.1f, 0.9f), StoneCol, "Concrete", V(0, 180, 0)); b.S("Cube", V(0, 0.05f, 4.65f), V(4.6f, 0.1f, 1.3f), StoneCol, "Concrete"); foreach (var x in new[] { -1.95f, 1.95f }) b.S("Pillar", V(x, 1.8f, 5), V(0.42f, 3.4f, 0.42f), trim, "Marble"); b.S("Cube", V(0, 3.66f, 4.7f), V(4.8f, 0.36f, 1.4f), trim, "Marble"); b.S("Gable roof", V(0, 4.44f, 4.7f), V(5, 1.2f, 1.4f), trim, "Marble");
                 b.S("Cylinder", V(0, 4.3f, 5.42f), V(0.66f, 0.06f, 0.66f), "#FFFFFF", "Plain", V(90, 0, 0)); b.S("Cube", V(0, 4.38f, 5.46f), V(0.04f, 0.2f, 0.02f), Iron).Ghost(); b.S("Cube", V(0.1f, 4.3f, 5.46f), V(0.24f, 0.04f, 0.02f), Iron).Ghost(); b.Words("SCHOOL", V(0, 3.66f, 5.42f), 0.3f, "#2F3A44");
             });
@@ -431,14 +440,14 @@ namespace StoryMaker
                 b.Rod("Cut cone", V(0, 0, -2.5f), V(0, 7, -2.5f), 1.6f, "#7A5A3E", "Bark"); for (int i = 0; i < 5; i++) { float a = (i * 72 + 36) * MathX.Deg; b.Rod("Cone", V(Mathf.Sin(a) * 0.5f, 0.5f, Mathf.Cos(a) * 0.5f - 2.5f), V(Mathf.Sin(a) * 1.4f, 0.02f, Mathf.Cos(a) * 1.4f - 2.5f), 0.55f, "#7A5A3E", "Bark"); }
                 b.S("Cube", V(0, 2.9f, 0), V(5, 0.2f, 5), WoodCol, "Planks"); foreach (var x in Both) { b.Rod("Cylinder", V(0.3f * x, 1.3f, -2.2f), V(1.9f * x, 2.8f, -0.6f), 0.2f, DarkWood, "Bark"); b.S("Cylinder", V(2.25f * x, 1.4f, 2.2f), V(0.24f, 2.8f, 0.24f), DarkWood, "Bark"); }
                 var hut = b.Add(Make.Group("Hut", V(0, 3, -0.45f))); b.S("Wall with door", V(0, 1.4f, 1.4f), V(3.6f, 2.8f, 0.14f), "#B98A5A", "Planks", default, hut.id); b.S("Wall", V(0, 1.4f, -1.4f), V(3.6f, 2.8f, 0.14f), "#B98A5A", "Planks", default, hut.id); b.S("Cube", V(0, 2.08f, 1.42f), V(1.24f, 0.12f, 0.2f), DarkWood, "Wood", default, hut.id);
-                foreach (var s in Both) { b.S("Wall with window", V(1.72f * s, 1.4f, 0), V(2.66f, 2.8f, 0.14f), "#B98A5A", "Planks", V(0, 90, 0), hut.id); b.S("Cube", V(0, 3.38f, 0.95f * s), V(4.3f, 0.12f, 2.2f), "#8C4A3A", "Shingles", V(32 * s, 0, 0), hut.id); b.S("Gable end", V(1.72f * s, 3.25f, 0), V(2.8f, 0.9f, 0.12f), "#B98A5A", "Planks", V(0, 90, 0), hut.id); b.S("Cube", V(0.56f * s, 1.01f, 1.42f), V(0.12f, 2.02f, 0.2f), DarkWood, "Wood", default, hut.id); }
+                foreach (var s in Both) { b.S("Wall with window", V(1.72f * s, 1.4f, 0), V(2.66f, 2.8f, 0.14f), "#B98A5A", "Planks", V(0, 90, 0), hut.id); b.S("Cube", V(0, 3.38f, 0.95f * s), V(4.3f, 0.12f, 2.2f), "#8C4A3A", "Shingles", V(32 * s, 0, 0), hut.id).Named("Roof"); b.S("Gable end", V(1.72f * s, 3.25f, 0), V(2.8f, 0.9f, 0.12f), "#B98A5A", "Planks", V(0, 90, 0), hut.id); b.S("Cube", V(0.56f * s, 1.01f, 1.42f), V(0.12f, 2.02f, 0.2f), DarkWood, "Wood", default, hut.id); }
                 b.S("Stairs", V(-1.7f, 1.5f, 4.35f), V(1.1f, 3, 3.7f), WoodCol, "Planks", V(0, 180, 0)); b.S("Railing", V(0.68f, 3.45f, 2.44f), V(3.6f, 0.9f, 0.08f), DarkWood, "Wood"); foreach (var s in Both) b.S("Railing", V(2.44f * s, 3.45f, 0), V(4.9f, 0.9f, 0.08f), DarkWood, "Wood", V(0, 90, 0));
                 foreach (var (x, y, z, s, c) in new[] { (0f, 8.4f, -2.4f, 4.8f, Leaf), (1.9f, 7.4f, -2.7f, 3f, "#6C9A46"), (-1.9f, 7.5f, -2f, 3.2f, "#547F38"), (0.4f, 7.6f, -0.6f, 2.8f, "#6C9A46"), (0f, 7.3f, -4.2f, 3f, "#547F38") }) b.S("Rock", V(x, y, z), V(s, s * 0.75f, s), c, "Leaves").Ghost();
             });
             Piece("Buildings", "Round hut", b =>
             {
                 b.S("Cylinder", V(0, 0.05f, 0), V(5.6f, 0.1f, 5.6f), "#A88A5E", "Dirt"); for (int i = 0; i < 22; i++) { if (i == 0 || i == 1 || i == 21) continue; float a = i * 360f / 22 * MathX.Deg; b.S("Cylinder", V(Mathf.Sin(a) * 2.4f, 1.2f, Mathf.Cos(a) * 2.4f), V(0.72f, 2.4f, 0.4f), i % 2 == 0 ? "#C9A877" : "#BD9A68", "Plaster", V(0, i * 360f / 22, 0)); }
-                b.S("Cone", V(0, 3.55f, 0), V(6.8f, 2.5f, 6.8f), "#C7A552", "Carpet"); b.S("Cone", V(0, 4.5f, 0), V(2.6f, 1.2f, 2.6f), "#B5923F", "Carpet"); foreach (var s in Both) b.S("Cylinder", V(1.12f * s, 1.2f, 2.35f), V(0.2f, 2.4f, 0.2f), DarkWood, "Bark"); b.S("Cylinder", V(0, 2.3f, 2.4f), V(0.2f, 2.6f, 0.2f), DarkWood, "Bark", V(0, 0, 90));
+                b.S("Cone", V(0, 3.55f, 0), V(6.8f, 2.5f, 6.8f), "#C7A552", "Carpet").Named("Roof"); b.S("Cone", V(0, 4.5f, 0), V(2.6f, 1.2f, 2.6f), "#B5923F", "Carpet").Named("Roof top"); foreach (var s in Both) b.S("Cylinder", V(1.12f * s, 1.2f, 2.35f), V(0.2f, 2.4f, 0.2f), DarkWood, "Bark"); b.S("Cylinder", V(0, 2.3f, 2.4f), V(0.2f, 2.6f, 0.2f), DarkWood, "Bark", V(0, 0, 90));
                 b.S("Rounded cylinder", V(-1.2f, 0.25f, -1.1f), V(1, 0.3f, 1), "#8C3B3B", "Carpet"); b.S("Vase", V(1.4f, 0.45f, -1), V(0.5f, 0.7f, 0.5f), "#B8643C", "Plain");
             });
             Piece("Buildings", "Temple", b =>
@@ -446,7 +455,7 @@ namespace StoryMaker
                 const string rock = "#E4DCC8";
                 for (int i = 0; i < 3; i++) b.S("Cube", V(0, 0.14f + i * 0.28f, 0), V(11.2f - i * 0.8f, 0.28f, 15.2f - i * 0.8f), rock, "Stone");
                 foreach (var s in Both) { for (int i = 0; i < 6; i++) b.S("Fluted pillar", V(4.1f * s, 3.04f, -6.1f + i * 2.44f), V(0.95f, 4.4f, 0.95f), rock, "Marble"); foreach (var x in Both) b.S("Fluted pillar", V(1.45f * x, 3.04f, 6.1f * s), V(0.95f, 4.4f, 0.95f), rock, "Marble"); }
-                b.S("Cube", V(0, 5.6f, 0), V(9.6f, 0.72f, 13.6f), rock, "Marble"); b.S("Gable roof", V(0, 6.86f, 0), V(10.2f, 1.8f, 14.2f), "#C98F5A", "Shingles"); foreach (var s in Both) b.S("Triangle", V(0, 6.76f, 7.08f * s), V(8.6f, 1.4f, 0.1f), rock, "Marble");
+                b.S("Cube", V(0, 5.6f, 0), V(9.6f, 0.72f, 13.6f), rock, "Marble").Named("Roof beam"); b.S("Gable roof", V(0, 6.86f, 0), V(10.2f, 1.8f, 14.2f), "#C98F5A", "Shingles"); foreach (var s in Both) b.S("Triangle", V(0, 6.76f, 7.08f * s), V(8.6f, 1.4f, 0.1f), rock, "Marble").Named("Roof end");
                 b.S("Wall with wide door", V(0, 3.04f, 3.6f), V(5.4f, 4.4f, 0.3f), rock, "Marble"); b.S("Wall", V(0, 3.04f, -3.9f), V(5.4f, 4.4f, 0.3f), rock, "Marble"); foreach (var s in Both) b.S("Wall", V(2.54f * s, 3.04f, -0.15f), V(7.18f, 4.4f, 0.3f), rock, "Marble", V(0, 90, 0));
                 b.S("Cube", V(0, 1.24f, -2.6f), V(1.6f, 0.8f, 1), "#C4BDAD", "Marble"); b.S("Bowl", V(0, 1.82f, -2.6f), V(0.9f, 0.36f, 0.9f), Gold).Shiny(0.8f, 0.9f); b.Add(Make.Effect("Fire", V(0, 1.86f, -2.6f), 0.7f)); b.Add(Make.Light(V(0, 2.8f, -2.2f), "#FF9A4A", 4, 9, "", 0.5f));
             });
@@ -656,12 +665,6 @@ namespace StoryMaker
                 b.S("Cube", V(0, 3.7f, 0), V(0.3f, 0.4f, 0.3f), "#FFE3AE").Glow(2.5f); b.S("Pyramid", V(0, 4, 0), V(0.46f, 0.22f, 0.46f), "#2E3236"); b.Add(Make.Light(V(0, 3.4f, 0), "#FFD9A0", 6, 11));
             });
             Piece("Props", "Lantern", b => { b.S("Cylinder", V(0, 0.03f, 0), V(0.2f, 0.05f, 0.2f), "#3A332C").Shiny(0.5f, 0.6f); b.S("Cylinder", V(0, 0.17f, 0), V(0.15f, 0.24f, 0.15f), "#FFD890").Glow(2.5f); b.S("Cone", V(0, 0.34f, 0), V(0.22f, 0.12f, 0.22f), "#3A332C").Shiny(0.5f, 0.6f); b.Add(Make.Light(V(0, 0.35f, 0), "#FFC27A", 2.5f, 6, "", 0.3f)); });
-            Piece("Props", "Car", b =>
-            {
-                b.S("Rounded cube", V(0, 0.62f, 0), V(1.8f, 0.62f, 4.1f), "#B8433A").Shiny(0.85f, 0.3f); b.S("Trapezoid", V(0, 1.18f, -0.2f), V(2.5f, 0.6f, 1.55f), "#22303C", "Plain", V(0, 90, 0)).Shiny(0.95f); b.S("Rounded cube", V(0, 1.47f, -0.2f), V(1.5f, 0.09f, 1.4f), "#B8433A").Shiny(0.85f, 0.3f);
-                foreach (var x in new[] { -0.86f, 0.86f }) foreach (var z in new[] { -1.25f, 1.25f }) { b.S("Cylinder", V(x, 0.36f, z), V(0.72f, 0.26f, 0.72f), "#1C1C1E", "Plain", V(0, 0, 90)); b.S("Cylinder", V(x * 1.12f, 0.36f, z), V(0.4f, 0.09f, 0.4f), "#C8CCD0", "Plain", V(0, 0, 90)).Shiny(0.8f, 0.8f); }
-                foreach (var x in new[] { -0.6f, 0.6f }) { b.S("Cylinder", V(x, 0.68f, 2.04f), V(0.26f, 0.06f, 0.26f), "#FFF6DC", "Plain", V(90, 0, 0)).Glow(1.5f); b.S("Cube", V(x, 0.7f, -2.04f), V(0.34f, 0.13f, 0.05f), "#E03A30").Glow(0.8f); }
-            });
             Piece("Props", "Gravestone", b => { b.S("Cube", V(0, 0.45f, 0), V(0.7f, 0.9f, 0.16f), "#8E8C88", "Stone"); b.S("Cylinder", V(0, 0.9f, 0), V(0.7f, 0.16f, 0.7f), "#8E8C88", "Stone", V(90, 0, 0)); b.S("Cube", V(0, 0.05f, 0.05f), V(0.9f, 0.12f, 0.4f), "#7E7C78", "Stone"); });
             Piece("Props", "Rowing boat", b =>
             {
@@ -720,6 +723,8 @@ namespace StoryMaker
                 b.S("Cube", V(0, 1.35f, -0.62f), V(2.6f, 1.7f, 0.03f), Glass).Shiny(0.95f); b.S("Cube", V(0, 2.55f, -0.02f), V(3.1f, 0.1f, 1.6f), "#3F6FB0"); b.S("Cube", V(0, 0.55f, -0.36f), V(2, 0.06f, 0.36f), WoodCol, "Planks"); foreach (var x in Both) b.S("Cube", V(0.85f * x, 0.32f, -0.36f), V(0.06f, 0.44f, 0.3f), Iron);
                 b.S("Cylinder", V(1.8f, 1.35f, 0.45f), V(0.06f, 2.7f, 0.06f), Steel).Shiny(0.7f, 0.8f); b.S("Rounded square", V(1.8f, 2.5f, 0.5f), V(0.6f, 0.6f, 0.05f), "#3F6FB0"); b.Words("BUS", V(1.8f, 2.5f, 0.535f), 0.2f, "#FFFFFF");
             });
+
+            AddOutdoorParts();
 
             // ---- Fantasy ----
             Piece("Fantasy", "Throne", b =>

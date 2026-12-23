@@ -359,9 +359,9 @@ namespace StoryMaker
             Changed?.Invoke(Change.Reload);
         }
 
-        public StoryScene AddScene(string name)
+        public StoryScene AddScene(string name, string place = null)
         {
-            var s = StoryFactory.NewScene(name);
+            var s = StoryFactory.NewScene(name, place);
             Edit("add scene", () => { story.scenes.Add(s); scene = s; selection.Clear(); }, Change.Reload);
             return s;
         }

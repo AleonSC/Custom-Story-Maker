@@ -60,7 +60,9 @@ namespace StoryMaker.Tests
                 foreach (var v in s.Mesh.v) Assert.LessOrEqual(Mathf.Max(Mathf.Abs(v.x), Mathf.Max(Mathf.Abs(v.y), Mathf.Abs(v.z))), 0.501f, s.name + " sticks out of its box");
                 // In a closed mesh every edge is walked once each way.
                 var edges = new System.Collections.Generic.Dictionary<string, int>();
-                string At(int i) { var v = s.Mesh.v[s.Mesh.t[i]]; return $"{Mathf.RoundToInt(v.x * 5000)},{Mathf.RoundToInt(v.y * 5000)},{Mathf.RoundToInt(v.z * 5000)}"; }
+                // Rounded a little off centre, or a neat position such as 0.4375 could fall either way.
+                int Near(float f) => Mathf.RoundToInt(f * 5000 + 0.13f);
+                string At(int i) { var v = s.Mesh.v[s.Mesh.t[i]]; return $"{Near(v.x)},{Near(v.y)},{Near(v.z)}"; }
                 for (int i = 0; i < s.Mesh.t.Count; i++)
                 {
                     string a = At(i), b = At(i % 3 == 2 ? i - 2 : i + 1);
@@ -98,6 +100,39 @@ namespace StoryMaker.Tests
                 if (low < -0.35f || low > 0.02f) wrong.Add(p.name + " " + low.ToString("0.00"));
             }
             Assert.IsEmpty(wrong, "Floating or buried: " + string.Join(", ", wrong));
+        }
+
+        [Test]
+        public void EveryPlaceMakesASceneYouCanPlay()
+        {
+            Assert.IsNotEmpty(SetPieces.Places);
+            foreach (var p in SetPieces.Places)
+            {
+                var m = new EditorModel(StoryFactory.Blank());
+                var sc = m.AddScene("Somewhere", p.piece); m.story.startScene = sc.id;
+                CollectionAssert.AllItemsAreUnique(sc.objects.Select(o => o.id), p.piece);
+                Assert.Less(sc.objects.Count, 600, p.piece + " is heavy");
+                foreach (var o in sc.objects) Assert.IsTrue(o.parent.Length == 0 || sc.Find(o.parent) != null, p.piece + ": " + o.name + " isn't attached");
+                Assert.IsEmpty(StoryValidator.Check(m.story).Where(i => i.level != IssueLevel.Tip).Select(i => i.message), p.piece);
+                Assert.AreEqual(sc.objects.Count, StoryJson.Clone(m.story).Scene(sc.id).objects.Count, p.piece);
+                // The player starts on a floor, not in it or above it.
+                var start = sc.objects.Find(o => o.marker != null).pos; float floor = 0;
+                foreach (var o in sc.objects.Where(o => o.shape != null && o.shape.solid))
+                {
+                    var at = Xf.World(sc.objects, o); var mesh = ShapeLibrary.Get(o.shape.shape).Mesh;
+                    var v = mesh.v.ConvertAll(at.Point);
+                    if (start.x < v.Min(q => q.x) || start.x > v.Max(q => q.x) || start.z < v.Min(q => q.z) || start.z > v.Max(q => q.z)) continue;
+                    float top = v.Max(q => q.y); if (top < start.y + 0.3f) floor = Mathf.Max(floor, top);
+                }
+                Assert.AreEqual(floor, start.y, 0.05f, p.piece + " starts off the floor");
+            }
+        }
+
+        [Test]
+        public void AnEmptySceneHasOnlyTheStart()
+        {
+            Assert.AreEqual(1, StoryFactory.NewScene("Nothing", null).objects.Count);
+            Assert.AreEqual(1, StoryFactory.NewScene("Nothing", "No such place").objects.Count);
         }
 
         [Test]

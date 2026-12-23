@@ -9,7 +9,7 @@ namespace StoryMaker
     {
         public string name, group, hint = "";
         public string icon;                       // drawn icon, or null to use a rendered picture
-        public string pictureKey;                 // what to render: "shape:Cube", "piece:Tree", "own:<id>", "person:<id>"
+        public string pictureKey;                 // what to render: "shape:Cube", "piece:Tree", "place:Hotel", "own:<id>", "person:<id>"
         public Func<List<SceneObject>> build;     // the first object is the root, standing on y = 0 at the origin
     }
 
@@ -28,7 +28,7 @@ namespace StoryMaker
                     break;
                 case "Set pieces":
                     foreach (var p in story.pieces) l.Add(new PaletteEntry { name = p.name, group = "Saved by you", pictureKey = "own:" + p.id, build = () => StoryJson.CopyObjects(p.objects, out _) });
-                    foreach (var p in SetPieces.All) l.Add(new PaletteEntry { name = p.name, group = p.category, pictureKey = "piece:" + p.name, build = p.build });
+                    foreach (var p in SetPieces.All) l.Add(new PaletteEntry { name = p.name, group = p.category, pictureKey = (p.category == SetPieces.PlaceCategory ? "place:" : "piece:") + p.name, build = p.build });
                     break;
                 case "People":
                     foreach (var c in story.characters) l.Add(new PaletteEntry { name = c.name, group = "Your characters", pictureKey = "person:" + c.id, build = () => One(NewPerson(c)) });

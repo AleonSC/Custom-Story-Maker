@@ -27,6 +27,23 @@ namespace StoryMaker
             return sc;
         }
 
+        /// <summary>A scene that starts out as one of the ready-made <see cref="SetPieces.Places"/>, or empty if there is none by that name.</summary>
+        public static StoryScene NewScene(string name, string place)
+        {
+            var sc = NewScene(name);
+            var p = SetPieces.Places.Find(x => x.piece == place);
+            if (p == null) return sc;
+            p.mood(sc.env);
+            sc.objects[0].pos = p.start; sc.objects[0].rot = V(0, p.yaw, 0);
+            // Furniture, doors and the roof stand on their own so each can be clicked and moved. Walls, floor and lights stay together.
+            var shell = SetPieces.AddTo(sc.objects, place, Vector3.zero, 0, 1, "Building");
+            foreach (var o in sc.objects) if (o.kind == ObjKind.Group && o.parent == shell.id) o.parent = "";
+            // The shell goes last, so the object list opens with the things worth moving.
+            var walls = sc.objects.FindAll(o => o == shell || o.parent == shell.id);
+            sc.objects.RemoveAll(walls.Contains); sc.objects.AddRange(walls);
+            return sc;
+        }
+
         static SceneObject Marker(string name, Vector3 pos, float yaw = 0) { var o = Obj(ObjKind.Marker, name, pos, V(0, yaw, 0)); o.marker = new MarkerDef(); return o; }
         static SceneObject Cam(string name, Vector3 pos, Vector3 rot, float fov = 45) { var o = Obj(ObjKind.Camera, name, pos, rot); o.camera = new CameraDef { fov = fov }; return o; }
         static SceneObject Actor(CharacterDef d, string name, Vector3 pos, float yaw, string behaviour = "Look at player") { var o = Obj(ObjKind.Character, name, pos, V(0, yaw, 0)); o.actor = new ActorDef { design = d.id, behaviour = behaviour }; return o; }

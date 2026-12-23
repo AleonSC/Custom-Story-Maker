@@ -11,7 +11,7 @@ namespace StoryMaker
         public Func<MeshData> build;
         public float smoothing;
         MeshData mesh;
-        public MeshData Mesh => mesh ?? (mesh = build().Smooth(smoothing));
+        public MeshData Mesh => mesh ?? (mesh = smoothing > 0 ? build().Smooth(smoothing) : build());
     }
 
     /// <summary>Every building block. Shapes are 1x1x1 around the origin and get stretched by the object's scale.</summary>
@@ -147,9 +147,63 @@ namespace StoryMaker
             Add("Decor", "Goblet", V(0.3f, 0.45f, 0.3f), 50, () => Lathe(new[] {
                 P(0, -H), P(0.4f, -H), P(0.36f, -0.45f), P(0.1f, -0.38f), P(0.07f, -0.08f), P(0.3f, 0.02f), P(0.46f, 0.2f), P(H, H), P(0.45f, H), P(0.4f, 0.2f), P(0.25f, 0.08f), P(0, 0.06f) }, 24));
             Add("Decor", "Boat hull", V(1.4f, 0.6f, 3.2f), 50, BoatHull);
+
+            // ---- Goods: many small things in one shape, for filling shelves ----
+            AddRow("Row of boxes", V(1.2f, 0.3f, 0.3f), 1, RowOfBoxes);
+            AddRow("Row of bottles", V(1, 0.3f, 0.125f), 40, () => RowOf(new[] { P(0, -0.15f), P(0.056f, -0.15f), P(0.056f, 0.03f), P(0.05f, 0.06f), P(0.022f, 0.09f), P(0.022f, 0.15f), P(0, 0.15f) }, 0));
+            AddRow("Row of cans", V(1, 0.26f, 0.125f), 40, () => RowOf(new[] { P(0, -0.13f), P(0.055f, -0.13f), P(0.055f, -0.005f), P(0, -0.005f) }, 0.135f));
+            AddRow("Row of books", V(1, 0.3f, 0.22f), 1, RowOfBooks);
+            AddRow("Pile of balls", V(0.7f, 0.24f, 0.5f), 60, PileOfBalls);
         }
 
         // ---- Builders ----
+
+        /// <summary>A shape made at its real size, so round things in it stay round and smooth, then squeezed into the usual box.</summary>
+        static void AddRow(string name, Vector3 size, float smoothing, Func<MeshData> build) => Add("Goods", name, size, 0, () =>
+        {
+            var m = build().Smooth(smoothing);
+            for (int i = 0; i < m.v.Count; i++)
+            {
+                m.v[i] = V(m.v[i].x / size.x, m.v[i].y / size.y, m.v[i].z / size.z);
+                m.n[i] = Vector3.Scale(m.n[i], size).normalized;
+            }
+            return m;
+        });
+
+        static MeshData RowOfBoxes()
+        {
+            var m = new MeshData(); float[] tall = { 1, 1, 0.84f, 0.84f, 1, 0.92f, 0.92f, 1 };
+            for (int i = 0; i < 8; i++) m.Box(V(-0.597f + i * 0.15f, -0.15f, -0.15f), V(-0.453f + i * 0.15f, -0.15f + 0.3f * tall[i], 0.15f - 0.02f * (i % 3 == 1 ? 1 : 0)));
+            return m;
+        }
+
+        static MeshData RowOf(Vector2[] profile, float second)
+        {
+            var m = new MeshData(); var one = Lathe(profile, 10);
+            for (int i = 0; i < 8; i++) { m.Append(one, V(-0.4375f + i * 0.125f, 0, 0)); if (second > 0) m.Append(one, V(-0.4375f + i * 0.125f, second, 0)); }
+            return m;
+        }
+
+        static MeshData RowOfBooks()
+        {
+            var m = new MeshData(); var r = new System.Random(5);
+            for (float x = -0.5f; x < 0.47f;)
+            {
+                float w = Mathf.Min(0.035f + 0.045f * (float)r.NextDouble(), 0.5f - x), h = 0.2f + 0.1f * (float)r.NextDouble();
+                m.Box(V(x, -0.15f, -0.11f), V(x + w * 0.94f, -0.15f + h, 0.11f - 0.03f * (float)r.NextDouble()));
+                x += w;
+            }
+            return m;
+        }
+
+        static MeshData PileOfBalls()
+        {
+            var m = new MeshData(); var ball = LowPolyBall();
+            for (int i = 0; i < ball.v.Count; i++) ball.v[i] *= 0.14f;
+            for (int x = 0; x < 5; x++) for (int z = 0; z < 3; z++) m.Append(ball, V(-0.28f + x * 0.14f, -0.05f, -0.18f + z * 0.18f));
+            for (int x = 0; x < 4; x++) for (int z = 0; z < 2; z++) m.Append(ball, V(-0.21f + x * 0.14f, 0.05f, -0.09f + z * 0.18f));
+            return m;
+        }
 
         /// <summary>Spins a (radius, height) profile around Y.</summary>
         static MeshData Lathe(Vector2[] profile, int segments, float startAngle = 0)
