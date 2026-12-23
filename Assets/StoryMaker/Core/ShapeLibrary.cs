@@ -49,13 +49,20 @@ namespace StoryMaker
             Add("Basic", "Dome", V(1, 0.5f, 1), 60, () => Lathe(Join(new[] { P(0, -H) }, ArcXY(0, -H, H, 1f, 0, 90, 12)), 32));
             Add("Basic", "Egg", V(0.7f, 1, 0.7f), 180, () => Lathe(Join(ArcXY(0, -0.1f, H, 0.4f, -90, 0, 10), ArcXY(0, -0.1f, H, 0.6f, 0, 90, 10)), 28));
             Add("Basic", "Flat panel", V(1, 0.02f, 1), 1, () => new MeshData().Box(V(-H, -H, -H), V(H, H, H)));
+            Add("Basic", "Cut cone", V(1, 1, 1), 40, () => Lathe(new[] { P(0, -H), P(H, -H), P(0.28f, H), P(0, H) }, 32));
+            Add("Basic", "Cut pyramid", V(1, 1, 1), 1, () => Lathe(new[] { P(0, -H), P(H * 1.41421f, -H), P(0.28f * 1.41421f, H), P(0, H) }, 4, 45));
+            Add("Basic", "Triangle pyramid", V(1, 1, 1), 1, () => Lathe(new[] { P(0, -H), P(H, -H), P(0, H) }, 3));
+            Add("Basic", "Rounded cylinder", V(1, 1, 1), 60, () => Lathe(Join(new[] { P(0, -H) }, ArcXY(0.38f, -0.38f, 0.12f, 0.12f, -90, 0, 6), ArcXY(0.38f, 0.38f, 0.12f, 0.12f, 0, 90, 6), new[] { P(0, H) }), 32));
+            Add("Basic", "Sliced cylinder", V(1, 0.4f, 1), 35, () => Extrude(Up, Join(new[] { P(0, 0) }, Arc(0, 0, H, 135, 405, 28))));
+            Add("Basic", "Low-poly ball", V(1, 1, 1), 1, LowPolyBall);
+            Add("Basic", "Open box", V(1, 0.6f, 1), 1, () => Lathe(new[] { P(0, -H), P(H * 1.41421f, -H), P(H * 1.41421f, H), P(0.44f * 1.41421f, H), P(0.44f * 1.41421f, -0.4f), P(0, -0.4f) }, 4, 45));
+            Add("Basic", "Bent pipe", V(1, 1, 0.4f), 50, () => Pipe(a => V(-H + Mathf.Cos(a) * 0.8f, -H + Mathf.Sin(a) * 0.8f, 0), 0, 90, 14, 0.2f, V(1, 1, 2.5f)));
+            Add("Basic", "Half ring", V(1, 0.5f, 0.2f), 50, () => Pipe(a => V(Mathf.Cos(a) * 0.4f, -0.25f + Mathf.Sin(a) * 0.4f, 0), 0, 180, 24, 0.1f, V(1, 2, 5)));
 
             // ---- Building ----
             Add("Building", "Wall", V(4, 3, 0.2f), 1, () => new MeshData().Box(V(-H, -H, -H), V(H, H, H)));
-            Add("Building", "Wall with door", V(4, 3, 0.2f), 1, () => Boxes(
-                -H, -H, -0.14f, H, 0.14f, -H, H, H, -0.14f, 0.22f, 0.14f, H));
-            Add("Building", "Wall with window", V(4, 3, 0.2f), 1, () => Boxes(
-                -H, -H, -0.2f, H, 0.2f, -H, H, H, -0.2f, 0.25f, 0.2f, H, -0.2f, -H, 0.2f, -0.15f));
+            Add("Building", "Wall with door", V(4, 3, 0.2f), 1, () => Holes(-0.14f, -H, 0.14f, 0.22f));
+            Add("Building", "Wall with window", V(4, 3, 0.2f), 1, () => Holes(-0.2f, -0.15f, 0.2f, 0.25f));
             Add("Building", "Wall with arch", V(4, 3, 0.2f), 35, () => Extrude(null, ArchWall()));
             Add("Building", "Floor", V(4, 0.2f, 4), 1, () => new MeshData().Box(V(-H, -H, -H), V(H, H, H)));
             Add("Building", "Gable roof", V(5, 1.6f, 5), 1, () => Extrude(null, P(-H, -H), P(H, -H), P(0, H)));
@@ -71,10 +78,22 @@ namespace StoryMaker
             Add("Building", "Half cylinder", V(1, 1, 0.5f), 35, () => Extrude(Up, ArcXY(0, -H, H, 1, 0, 180, 18)));
             Add("Building", "Quarter round", V(1, 1, 1), 35, () => Extrude(Up, Join(new[] { P(-H, -H) }, ArcXY(-H, -H, 1, 1, 0, 90, 12))));
             Add("Building", "Tube", V(1, 1, 1), 35, () => LatheRing(new[] { P(0.38f, -H), P(H, -H), P(H, H), P(0.38f, H) }, 32));
-            Add("Building", "Frame", V(1.2f, 1.2f, 0.1f), 1, () => Boxes(
-                -H, -H, -0.42f, H, 0.42f, -H, H, H, -0.42f, 0.42f, 0.42f, H, -0.42f, -H, 0.42f, -0.42f));
+            Add("Building", "Frame", V(1.2f, 1.2f, 0.1f), 1, Frame);
             Add("Building", "Fence panel", V(2, 1, 0.1f), 1, FencePanel);
             Add("Building", "Curved wall", V(3, 3, 3), 35, () => Extrude(Up, CurvedBand(0.88f)));
+            Add("Building", "Wall with two windows", V(6, 3, 0.2f), 1, () => Holes(-0.36f, -0.15f, -0.12f, 0.25f, 0.12f, -0.15f, 0.36f, 0.25f));
+            Add("Building", "Wall with round window", V(4, 3, 0.2f), 35, RoundWindowWall);
+            Add("Building", "Wall with wide door", V(4, 3, 0.2f), 1, () => Holes(-0.3f, -H, 0.3f, 0.3f));
+            Add("Building", "Wall with pointed arch", V(4, 3, 0.2f), 25, () => Extrude(null, PointedArchWall()));
+            Add("Building", "Window frame", V(1.2f, 1.2f, 0.1f), 1, () => Frame().Box(V(-0.03f, -0.42f, -0.3f), V(0.03f, 0.42f, 0.3f)).Box(V(-0.42f, -0.03f, -0.28f), V(0.42f, 0.03f, 0.28f)));
+            Add("Building", "Battlements", V(4, 1, 0.3f), 1, () => Extrude(null, BattlementPoints(4)));
+            Add("Building", "Railing", V(2, 1, 0.08f), 1, Railing);
+            Add("Building", "Gate bars", V(2, 3, 0.12f), 1, GateBars);
+            Add("Building", "Ladder", V(0.5f, 3, 0.08f), 1, Ladder);
+            Add("Building", "Front steps", V(2, 0.6f, 1), 1, () => Extrude(Turn, StairProfile(3)));
+            Add("Building", "Curved roof", V(5, 2, 5), 35, () => Extrude(null, Join(ArcXY(0, -H, H, 1, 0, 180, 20), ArcXY(0, -H, 0.46f, 0.9f, 180, 0, 20))));
+            Add("Building", "Onion dome", V(2, 2.4f, 2), 60, () => Lathe(Join(new[] { P(0, -H) }, Curve(false, P(0.32f, -H), P(0.45f, -0.38f), P(H, -0.22f), P(0.47f, -0.05f), P(0.35f, 0.1f), P(0.19f, 0.22f), P(0.08f, 0.33f), P(0.03f, 0.43f), P(0, H))), 28));
+            Add("Building", "Fluted pillar", V(0.7f, 3, 0.7f), 30, FlutedPillar);
 
             // ---- Prisms ----
             Add("Prisms", "Triangle", V(1, 1, 0.3f), 1, () => Extrude(null, P(-H, -H), P(H, -H), P(0, H)));
@@ -85,6 +104,12 @@ namespace StoryMaker
             Add("Prisms", "L shape", V(1, 1, 1), 1, () => Extrude(Up, P(-H, -H), P(H, -H), P(H, -0.1f), P(-0.1f, -0.1f), P(-0.1f, H), P(-H, H)));
             Add("Prisms", "Cross", V(1, 1, 0.3f), 1, () => Extrude(null,
                 P(-0.17f, -H), P(0.17f, -H), P(0.17f, -0.17f), P(H, -0.17f), P(H, 0.17f), P(0.17f, 0.17f), P(0.17f, H), P(-0.17f, H), P(-0.17f, 0.17f), P(-H, 0.17f), P(-H, -0.17f), P(-0.17f, -0.17f)));
+            Add("Prisms", "Diamond", V(1, 1, 0.3f), 1, () => Extrude(null, P(0, -H), P(H, 0), P(0, H), P(-H, 0)));
+            Add("Prisms", "Half circle", V(1, 0.5f, 0.3f), 35, () => Extrude(null, ArcXY(0, -H, H, 1, 0, 180, 24)));
+            Add("Prisms", "Rounded square", V(1, 1, 0.3f), 35, () => Extrude(null, RoundedOutline(-H, -H, H, H, 0.16f, 0.16f)));
+            Add("Prisms", "Parallelogram", V(1.2f, 1, 0.3f), 1, () => Extrude(null, P(-H, -H), P(0.2f, -H), P(H, H), P(-0.2f, H)));
+            Add("Prisms", "T shape", V(1, 1, 0.3f), 1, () => Extrude(null, P(-0.17f, -H), P(0.17f, -H), P(0.17f, 0.16f), P(H, 0.16f), P(H, H), P(-H, H), P(-H, 0.16f), P(-0.17f, 0.16f)));
+            Add("Prisms", "U shape", V(1, 1, 0.3f), 1, () => Extrude(null, P(-H, -H), P(H, -H), P(H, H), P(0.2f, H), P(0.2f, -0.2f), P(-0.2f, -0.2f), P(-0.2f, H), P(-H, H)));
 
             // ---- Decor ----
             Add("Decor", "Star", V(1, 1, 0.25f), 1, () => Extrude(null, StarPoints(5, H, 0.21f)));
@@ -104,6 +129,24 @@ namespace StoryMaker
             Add("Decor", "Rock", V(1.2f, 0.8f, 1), 30, Rock);
             Add("Decor", "Leaf", V(0.5f, 1, 0.05f), 50, () => Extrude(null, LeafPoints()));
             Add("Decor", "Spring", V(0.6f, 1, 0.6f), 180, Spring);
+            Add("Decor", "Cloud", V(2, 1, 1.1f), 180, Cloud);
+            Add("Decor", "Flower", V(1, 1, 0.2f), 35, () => Extrude(null, FlowerPoints(6)));
+            Add("Decor", "Flame", V(0.8f, 1, 0.2f), 40, () => Extrude(null, Curve(true, P(-0.06f, -H), P(0.24f, -0.45f), P(0.44f, -0.28f), P(0.49f, -0.06f), P(0.4f, 0.16f), P(0.3f, 0.06f), P(0.2f, 0.02f),
+                P(0.18f, 0.2f), P(0.08f, 0.38f), P(-0.08f, 0.49f), P(-0.06f, 0.3f), P(-0.18f, 0.14f), P(-0.36f, 0), P(-0.47f, -0.18f), P(-0.4f, -0.36f), P(-0.25f, -0.46f))));
+            Add("Decor", "Lightning bolt", V(0.6f, 1, 0.15f), 1, () => Extrude(null, P(-0.08f, H), P(-H, -0.06f), P(-0.07f, -0.06f), P(-0.27f, -H), P(H, 0.12f), P(0.08f, 0.12f), P(0.4f, H)));
+            Add("Decor", "Speech bubble", V(1.4f, 1, 0.15f), 35, () => Extrude(null, Join(new[] { P(-0.22f, -0.25f), P(-0.3f, -H), P(0, -0.25f) }, RoundedOutline(-H, -0.25f, H, H, 0.12f, 0.17f, 270))));
+            Add("Decor", "Shield", V(0.7f, 0.9f, 0.1f), 35, () => Extrude(null, P(0, H), P(-H, 0.4f), P(-0.48f, 0.05f), P(-0.42f, -0.12f), P(-0.31f, -0.27f), P(-0.17f, -0.4f), P(0, -H),
+                P(0.17f, -0.4f), P(0.31f, -0.27f), P(0.42f, -0.12f), P(0.48f, 0.05f), P(H, 0.4f)));
+            Add("Decor", "Blade", V(0.12f, 1, 0.03f), 1, () => Lathe(new[] { P(0, -H), P(H, -H), P(0.42f, 0.25f), P(0, H) }, 4));
+            Add("Decor", "Banner", V(0.8f, 1.6f, 0.04f), 1, () => Extrude(null, P(-H, H), P(-H, -H), P(0, -0.3f), P(H, -H), P(H, H)));
+            Add("Decor", "Waving flag", V(1.4f, 0.9f, 0.25f), 60, () => Extrude(Up, WavePoints()));
+            Add("Decor", "Bell", V(0.8f, 0.9f, 0.8f), 45, () => Lathe(new[] {
+                P(0, 0.2f), P(0.2f, 0.1f), P(0.28f, -0.2f), P(0.42f, -H), P(H, -H), P(0.4f, -0.3f), P(0.34f, -0.08f), P(0.3f, 0.15f), P(0.21f, 0.31f), P(0.07f, 0.37f), P(0.07f, H), P(0, H) }, 28));
+            Add("Decor", "Bottle", V(0.22f, 0.6f, 0.22f), 50, () => Lathe(new[] {
+                P(0, -H), P(0.44f, -H), P(H, -0.47f), P(H, 0), P(0.42f, 0.11f), P(0.24f, 0.2f), P(0.17f, 0.28f), P(0.17f, 0.42f), P(0.23f, 0.43f), P(0.23f, H), P(0, H) }, 24));
+            Add("Decor", "Goblet", V(0.3f, 0.45f, 0.3f), 50, () => Lathe(new[] {
+                P(0, -H), P(0.4f, -H), P(0.36f, -0.45f), P(0.1f, -0.38f), P(0.07f, -0.08f), P(0.3f, 0.02f), P(0.46f, 0.2f), P(H, H), P(0.45f, H), P(0.4f, 0.2f), P(0.25f, 0.08f), P(0, 0.06f) }, 24));
+            Add("Decor", "Boat hull", V(1.4f, 0.6f, 3.2f), 50, BoatHull);
         }
 
         // ---- Builders ----
@@ -143,6 +186,24 @@ namespace StoryMaker
                 p[i] = P(radius + Mathf.Cos(a) * tube, Mathf.Sin(a) * H);
             }
             return Lathe(p, segments);
+        }
+
+        /// <summary>A round bar that follows a flat path, given in degrees, then gets stretched to fill its box.</summary>
+        static MeshData Pipe(Func<float, Vector3> path, float from, float to, int steps, float radius, Vector3 stretch)
+        {
+            const int sides = 14;
+            var rings = new Vector3[steps + 1][];
+            for (int i = 0; i <= steps; i++)
+            {
+                float a = MathX.Lerp(from, to, i / (float)steps) * MathX.Deg;
+                Vector3 c = path(a), side = Vector3.Cross((path(a + 0.01f) - path(a - 0.01f)).normalized, Vector3.forward);
+                rings[i] = new Vector3[sides];
+                for (int s = 0; s < sides; s++) { float b = 2 * Mathf.PI * s / sides; rings[i][s] = Vector3.Scale(c + side * (Mathf.Cos(b) * radius) + Vector3.forward * (Mathf.Sin(b) * radius), stretch); }
+            }
+            var m = new MeshData();
+            for (int i = 0; i < steps; i++) for (int s = 0; s < sides; s++) { int n = (s + 1) % sides; m.Quad(rings[i][s], rings[i + 1][s], rings[i + 1][n], rings[i][n]); }
+            for (int s = 1; s + 1 < sides; s++) { m.Tri(rings[0][0], rings[0][s], rings[0][s + 1]); m.Tri(rings[steps][0], rings[steps][s + 1], rings[steps][s]); }
+            return m.Outward();
         }
 
         // Orientation for extruded outlines: null = facing forward, Turn = outline seen from the side, Up = outline seen from above.
@@ -208,6 +269,34 @@ namespace StoryMaker
             return m;
         }
 
+        /// <summary>A full slab with rectangular holes, given as x0,y0,x1,y1 groups. One sheet of matching squares, so no light leaks through seams.</summary>
+        static MeshData Holes(params float[] h)
+        {
+            var xs = new SortedSet<float> { -H, H }; var ys = new SortedSet<float> { -H, H };
+            for (int i = 0; i < h.Length; i += 2) { xs.Add(h[i]); ys.Add(h[i + 1]); }
+            var x = new List<float>(xs); var y = new List<float>(ys);
+            bool Solid(int i, int j)
+            {
+                if (i < 0 || j < 0 || i > x.Count - 2 || j > y.Count - 2) return false;
+                float cx = (x[i] + x[i + 1]) / 2, cy = (y[j] + y[j + 1]) / 2;
+                for (int k = 0; k < h.Length; k += 4) if (cx > h[k] && cy > h[k + 1] && cx < h[k + 2] && cy < h[k + 3]) return false;
+                return true;
+            }
+            var m = new MeshData();
+            for (int i = 0; i < x.Count - 1; i++)
+                for (int j = 0; j < y.Count - 1; j++)
+                {
+                    if (!Solid(i, j)) continue;
+                    float a = x[i], b = x[i + 1], c = y[j], d = y[j + 1];
+                    m.Quad(V(a, c, -H), V(a, d, -H), V(b, d, -H), V(b, c, -H)); m.Quad(V(b, c, H), V(b, d, H), V(a, d, H), V(a, c, H));
+                    if (!Solid(i - 1, j)) m.Quad(V(a, c, H), V(a, d, H), V(a, d, -H), V(a, c, -H));
+                    if (!Solid(i + 1, j)) m.Quad(V(b, c, -H), V(b, d, -H), V(b, d, H), V(b, c, H));
+                    if (!Solid(i, j - 1)) m.Quad(V(a, c, H), V(a, c, -H), V(b, c, -H), V(b, c, H));
+                    if (!Solid(i, j + 1)) m.Quad(V(a, d, -H), V(a, d, H), V(b, d, H), V(b, d, -H));
+                }
+            return m.Outward();
+        }
+
         // ---- Outlines ----
 
         static Vector2[] Arc(float cx, float cy, float r, float from, float to, int steps) => ArcXY(cx, cy, r, r, from, to, steps);
@@ -229,6 +318,35 @@ namespace StoryMaker
             var l = new List<Vector2>();
             foreach (var a in parts) foreach (var p in a) if (l.Count == 0 || (l[l.Count - 1] - p).sqrMagnitude > 1e-9f) l.Add(p);
             return l.ToArray();
+        }
+
+        /// <summary>A smooth line through the given points.</summary>
+        static Vector2[] Curve(bool closed, params Vector2[] p)
+        {
+            const int steps = 4;
+            var l = new List<Vector2>();
+            Vector2 At(int i) => closed ? p[(i + p.Length) % p.Length] : p[Mathf.Clamp(i, 0, p.Length - 1)];
+            int spans = closed ? p.Length : p.Length - 1;
+            for (int i = 0; i < spans; i++)
+                for (int k = 0; k < steps; k++)
+                {
+                    float t = k / (float)steps;
+                    Vector2 a = At(i - 1), b = At(i), c = At(i + 1), d = At(i + 2);
+                    l.Add((b * 2 + (c - a) * t + (a * 2 - b * 5 + c * 4 - d) * (t * t) + (b * 3 - a - c * 3 + d) * (t * t * t)) * 0.5f);
+                }
+            if (!closed) l.Add(p[p.Length - 1]);
+            return l.ToArray();
+        }
+
+        static Vector2[] RoundedOutline(float x0, float y0, float x1, float y1, float rx, float ry, float start = 180)
+        {
+            var parts = new Vector2[4][];
+            for (int i = 0; i < 4; i++)
+            {
+                float a = start + i * 90, mid = (a + 45) * MathX.Deg;
+                parts[i] = ArcXY(Mathf.Cos(mid) > 0 ? x1 - rx : x0 + rx, Mathf.Sin(mid) > 0 ? y1 - ry : y0 + ry, rx, ry, a, a + 90, 6);
+            }
+            return Join(parts);
         }
 
         static Vector2[] Ngon(int n)
@@ -297,6 +415,40 @@ namespace StoryMaker
             return l.ToArray();
         }
 
+        static Vector2[] PointedArchWall()
+        {
+            var l = new List<Vector2> { P(-H, -H), P(-0.16f, -H) };
+            l.AddRange(ArcXY(0.16f, -0.02f, 0.32f, 0.4267f, 180, 120, 9));
+            var right = ArcXY(-0.16f, -0.02f, 0.32f, 0.4267f, 60, 0, 9);
+            for (int i = 1; i < right.Length; i++) l.Add(right[i]);
+            l.AddRange(new[] { P(0.16f, -H), P(H, -H), P(H, H), P(-H, H) });
+            return l.ToArray();
+        }
+
+        static Vector2[] BattlementPoints(int teeth)
+        {
+            var l = new List<Vector2> { P(-H, -H), P(H, -H), P(H, 0) };
+            for (int i = teeth - 1; i >= 0; i--) { float a = -H + (i + 0.2f) / teeth, b = -H + (i + 0.8f) / teeth; l.Add(P(b, 0)); l.Add(P(b, H)); l.Add(P(a, H)); l.Add(P(a, 0)); }
+            l.Add(P(-H, 0));
+            return l.ToArray();
+        }
+
+        static Vector2[] FlowerPoints(int petals)
+        {
+            var p = new Vector2[petals * 12];
+            for (int i = 0; i < p.Length; i++) { float a = 2 * Mathf.PI * i / p.Length, r = 0.2f + 0.3f * Mathf.Sqrt(Mathf.Abs(Mathf.Cos(a * petals / 2))); p[i] = P(Mathf.Sin(a) * r, Mathf.Cos(a) * r); }
+            return p;
+        }
+
+        static Vector2[] WavePoints()
+        {
+            const int n = 24;
+            var l = new List<Vector2>();
+            for (int i = 0; i <= n; i++) l.Add(P(-H + i / (float)n, Mathf.Sin(i * 2.5f * Mathf.PI / n) * 0.42f - 0.08f));
+            for (int i = n; i >= 0; i--) l.Add(P(l[i].x, l[i].y + 0.16f));
+            return l.ToArray();
+        }
+
         static Vector2[] ArchBand(float inner)
         {
             var l = new List<Vector2> { P(H, -H) };
@@ -321,6 +473,106 @@ namespace StoryMaker
             var m = new MeshData();
             Vector3 a = V(-H, -H, -H), b = V(H, -H, -H), c = V(H, -H, H), d = V(-H, -H, H), top = V(H, H, H);
             m.Quad(a, b, c, d); m.Tri(b, top, c); m.Tri(c, top, d); m.Tri(a, top, b); m.Tri(d, top, a);
+            return m.Outward();
+        }
+
+        static MeshData Frame() => Holes(-0.42f, -0.42f, 0.42f, 0.42f);
+
+        static MeshData RoundWindowWall()
+        {
+            // Two halves, because an outline can't have a hole in it.
+            var left = Join(new[] { P(-H, -H), P(0, -H) }, ArcXY(0, 0.05f, 0.17f, 0.2267f, 270, 90, 20), new[] { P(0, H), P(-H, H) });
+            var right = Array.ConvertAll(left, p => P(-p.x, p.y));
+            return Extrude(null, left).Append(Extrude(null, right), Vector3.zero);
+        }
+
+        static MeshData Railing()
+        {
+            var m = Boxes(-H, 0.42f, H, H, -H, -H, -0.46f, 0.42f, 0.46f, -H, H, 0.42f);
+            m.Box(V(-0.46f, -0.4f, -0.3f), V(0.46f, -0.34f, 0.3f));
+            for (int i = 0; i < 9; i++) { float x = -0.46f + 0.92f * (i + 1) / 10f; m.Box(V(x - 0.01f, -0.34f, -0.2f), V(x + 0.01f, 0.42f, 0.2f)); }
+            return m;
+        }
+
+        static MeshData GateBars()
+        {
+            var m = new MeshData();
+            for (int i = 0; i < 7; i++) { float x = -0.47f + 0.94f * i / 6f; m.Box(V(x - 0.03f, -H, -H), V(x + 0.03f, H, H)); }
+            for (int i = 0; i < 4; i++) { float y = -0.36f + 0.27f * i; m.Box(V(-H, y - 0.015f, -0.3f), V(H, y + 0.015f, 0.3f)); }
+            return m;
+        }
+
+        static MeshData Ladder()
+        {
+            var m = Boxes(-H, -H, -0.38f, H, 0.38f, -H, H, H);
+            for (int i = 0; i < 9; i++) { float y = -H + (i + 0.5f) / 9f; m.Box(V(-0.38f, y - 0.008f, -0.35f), V(0.38f, y + 0.008f, 0.35f)); }
+            return m;
+        }
+
+        static MeshData FlutedPillar()
+        {
+            var o = new Vector2[96];
+            for (int i = 0; i < o.Length; i++) { float a = 2 * Mathf.PI * i / o.Length, r = 0.4f - 0.045f * Mathf.Abs(Mathf.Sin(a * 6)); o[i] = P(Mathf.Cos(a) * r, Mathf.Sin(a) * r); }
+            var m = Extrude(p => V(p.x, p.z * 0.88f, p.y), o);
+            m.Append(Lathe(new[] { P(0, -0.47f), P(0.46f, -0.47f), P(0.46f, -0.44f), P(0, -0.44f) }, 24), Vector3.zero).Append(Lathe(new[] { P(0, 0.43f), P(0.41f, 0.43f), P(H, 0.47f), P(0, 0.47f) }, 24), Vector3.zero);
+            return m.Box(V(-H, -H, -H), V(H, -0.47f, H)).Box(V(-H, 0.47f, -H), V(H, H, H));
+        }
+
+        static MeshData LowPolyBall()
+        {
+            const float g = 1.618034f;
+            var p = new List<Vector3>();
+            foreach (var a in new[] { -1f, 1f }) foreach (var b in new[] { -g, g }) { p.Add(V(0, a, b)); p.Add(V(a, b, 0)); p.Add(V(b, 0, a)); }
+            bool Near(int i, int j) => (p[i] - p[j]).sqrMagnitude < 4.1f;
+            Vector3 On(Vector3 q) => q.normalized * H;
+            var m = new MeshData();
+            for (int i = 0; i < 12; i++) for (int j = i + 1; j < 12; j++) for (int k = j + 1; k < 12; k++)
+            {
+                if (!Near(i, j) || !Near(j, k) || !Near(i, k)) continue;
+                Vector3 a = p[i], b = p[j], c = p[k];
+                if (Vector3.Dot(a, Vector3.Cross(b, c)) < 0) (b, c) = (c, b);
+                Vector3 ab = a + b, bc = b + c, ca = c + a;
+                m.Tri(On(a), On(ab), On(ca)); m.Tri(On(b), On(bc), On(ab)); m.Tri(On(c), On(ca), On(bc)); m.Tri(On(ab), On(bc), On(ca));
+            }
+            return m.Outward();
+        }
+
+        static MeshData Cloud()
+        {
+            var m = new MeshData();
+            foreach (var (c, r) in new[] { (V(-0.02f, 0.06f, 0), V(0.25f, 0.44f, 0.42f)), (V(-0.27f, -0.12f, 0.06f), V(0.23f, 0.34f, 0.38f)), (V(0.26f, -0.08f, -0.04f), V(0.24f, 0.38f, 0.4f)), (V(0.06f, -0.14f, 0.2f), V(0.24f, 0.32f, 0.3f)), (V(-0.05f, -0.16f, -0.22f), V(0.26f, 0.32f, 0.28f)) })
+                m.Append(CubeSphere(8, p => { p = c + Vector3.Scale(p.normalized, r); p.y = Mathf.Max(p.y, -0.4f) - 0.005f; return p; }), Vector3.zero);
+            for (int i = 0; i < m.v.Count; i++) m.v[i] = V(m.v[i].x, (m.v[i].y + 0.405f) / 0.9f - H, m.v[i].z);
+            return m;
+        }
+
+        /// <summary>An open rowing boat, pointed at both ends, bow towards +Z.</summary>
+        static MeshData BoatHull()
+        {
+            const int along = 20, across = 12;
+            Vector3 At(int i, int j, float skin)
+            {
+                float t = -1 + 2f * i / along, a = Mathf.PI * j / across;
+                float w = Mathf.Max(0.02f, 1 - t * t * Mathf.Abs(t)), rim = 0.2f + 0.3f * t * t;
+                float half = Mathf.Max(0.006f, H * w - skin), low = -H + 0.35f * t * t * t * t + skin * 1.6f;
+                return V(Mathf.Cos(a) * half, rim - Mathf.Pow(Mathf.Max(0, Mathf.Sin(a)), 0.7f) * (rim - low), t * (H - skin * 0.5f));
+            }
+            var m = new MeshData();
+            for (int i = 0; i < along; i++)
+            {
+                for (int j = 0; j < across; j++)
+                {
+                    m.Quad(At(i, j, 0), At(i + 1, j, 0), At(i + 1, j + 1, 0), At(i, j + 1, 0));
+                    m.Quad(At(i, j + 1, 0.045f), At(i + 1, j + 1, 0.045f), At(i + 1, j, 0.045f), At(i, j, 0.045f));
+                }
+                m.Quad(At(i, 0, 0.045f), At(i + 1, 0, 0.045f), At(i + 1, 0, 0), At(i, 0, 0));
+                m.Quad(At(i, across, 0), At(i + 1, across, 0), At(i + 1, across, 0.045f), At(i, across, 0.045f));
+            }
+            for (int j = 0; j < across; j++)
+            {
+                m.Quad(At(0, j + 1, 0), At(0, j + 1, 0.045f), At(0, j, 0.045f), At(0, j, 0));
+                m.Quad(At(along, j, 0), At(along, j, 0.045f), At(along, j + 1, 0.045f), At(along, j + 1, 0));
+            }
             return m.Outward();
         }
 

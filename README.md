@@ -14,7 +14,7 @@ To make a standalone app: **Story Maker > Build for this computer...**
 
 | | |
 |---|---|
-| **Buildings** | Shapes, walls with doors and windows, roofs, stairs, ready-made set pieces. Group shapes and save them as your own pieces. |
+| **Buildings** | Over 90 shapes and 95 ready-made set pieces: houses, castles, shops, furniture, nature, street and fantasy props. Group shapes and save them as your own pieces. |
 | **Characters** | Male and female base. Sliders, hair, clothes, colours, plus any shape stuck to any body part. |
 | **Triggers** | Areas that run steps when the player walks in, leaves or presses E. Also timers, scene starts and conditions. |
 | **Steps** | Dialogue, animations, characters appearing, spawning, moving, camera shots, weather, sounds, items and more. |

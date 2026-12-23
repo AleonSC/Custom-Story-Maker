@@ -102,8 +102,11 @@ namespace StoryMaker
             var rgb = new Vector3[w * w]; var depth = new float[w * w];
             for (int i = 0; i < depth.Length; i++) depth[i] = 1e9f;
             var light = new Vector3(0.28f, 0.66f, -0.7f).normalized;
-            for (int n = 0; n < items.Count; n++)
+            // Glass goes last, so what stands behind it shows through.
+            for (int pass = 0; pass < 2; pass++) for (int n = 0; n < items.Count; n++)
             {
+                bool clear = items[n].color.a < 0.996f;
+                if (clear != (pass == 1)) continue;
                 var it = items[n]; var p = pts[n]; var t = it.mesh.t; var nr = it.mesh.n;
                 var turn = view * it.xf.rot;
                 var shade = new float[p.Length];
@@ -130,8 +133,10 @@ namespace StoryMaker
                             if (wa < 0 || wb < 0 || wd < 0) continue;
                             float z = a.z * wa + b.z * wb + d.z * wd; int o = y * w + x;
                             if (z >= depth[o]) continue;
+                            var tint = col * (shade[t[i]] * wa + shade[t[i + 1]] * wb + shade[t[i + 2]] * wd);
+                            if (clear && depth[o] < 1e8f) { rgb[o] = Vector3.Lerp(rgb[o], tint, it.color.a); continue; }
                             depth[o] = z;
-                            rgb[o] = col * (shade[t[i]] * wa + shade[t[i + 1]] * wb + shade[t[i + 2]] * wd);
+                            rgb[o] = tint;
                         }
                 }
             }

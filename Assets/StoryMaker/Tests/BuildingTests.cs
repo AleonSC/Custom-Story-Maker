@@ -57,18 +57,47 @@ namespace StoryMaker.Tests
             {
                 Assert.AreEqual(s.Mesh.v.Count, s.Mesh.n.Count, s.name);
                 Assert.Greater(s.Mesh.SignedVolume(), 0, s.name);
+                foreach (var v in s.Mesh.v) Assert.LessOrEqual(Mathf.Max(Mathf.Abs(v.x), Mathf.Max(Mathf.Abs(v.y), Mathf.Abs(v.z))), 0.501f, s.name + " sticks out of its box");
+                // In a closed mesh every edge is walked once each way.
+                var edges = new System.Collections.Generic.Dictionary<string, int>();
+                string At(int i) { var v = s.Mesh.v[s.Mesh.t[i]]; return $"{Mathf.RoundToInt(v.x * 5000)},{Mathf.RoundToInt(v.y * 5000)},{Mathf.RoundToInt(v.z * 5000)}"; }
+                for (int i = 0; i < s.Mesh.t.Count; i++)
+                {
+                    string a = At(i), b = At(i % 3 == 2 ? i - 2 : i + 1);
+                    if (a == b) continue;
+                    bool ab = string.CompareOrdinal(a, b) < 0; string key = ab ? a + "|" + b : b + "|" + a;
+                    edges.TryGetValue(key, out int n); edges[key] = n + (ab ? 1 : -1);
+                }
+                Assert.AreEqual(0, edges.Values.Count(n => n != 0), s.name + " has a hole");
             }
+        }
+
+        [Test]
+        public void NamesInTheAddPanelAreUnique()
+        {
+            CollectionAssert.AllItemsAreUnique(ShapeLibrary.All.Select(s => s.name));
+            CollectionAssert.AllItemsAreUnique(SetPieces.All.Select(p => p.name));
         }
 
         [Test]
         public void SetPiecesBuildOnTheGround()
         {
+            var wrong = new System.Collections.Generic.List<string>();
             foreach (var p in SetPieces.All)
             {
                 var parts = p.build();
                 Assert.IsNotEmpty(parts, p.name);
                 foreach (var o in parts.Skip(1)) Assert.IsTrue(parts.Exists(x => x.id == o.parent), p.name + ": " + o.name + " isn't attached");
+                float low = float.MaxValue;
+                foreach (var o in parts.Where(o => o.shape != null))
+                {
+                    Assert.IsTrue(ShapeLibrary.Exists(o.shape.shape), p.name + " uses an unknown shape: " + o.shape.shape);
+                    var at = Xf.World(parts, o);
+                    foreach (var v in ShapeLibrary.Get(o.shape.shape).Mesh.v) low = Mathf.Min(low, (at.pos + at.rot * Vector3.Scale(v, at.scale)).y);
+                }
+                if (low < -0.35f || low > 0.02f) wrong.Add(p.name + " " + low.ToString("0.00"));
             }
+            Assert.IsEmpty(wrong, "Floating or buried: " + string.Join(", ", wrong));
         }
 
         [Test]
