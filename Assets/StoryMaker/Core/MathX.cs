@@ -1,0 +1,98 @@
+using System;
+using UnityEngine;
+
+namespace StoryMaker
+{
+    /// <summary>Pure C# maths, so geometry and poses can be built on worker threads and unit-tested outside Unity.</summary>
+    public static class MathX
+    {
+        public const float Deg = Mathf.PI / 180f;
+
+        public static Quaternion Euler(float x, float y, float z)
+        {
+            x *= Deg * 0.5f; y *= Deg * 0.5f; z *= Deg * 0.5f;
+            var qx = new Quaternion(Mathf.Sin(x), 0, 0, Mathf.Cos(x));
+            var qy = new Quaternion(0, Mathf.Sin(y), 0, Mathf.Cos(y));
+            var qz = new Quaternion(0, 0, Mathf.Sin(z), Mathf.Cos(z));
+            return qy * qx * qz;
+        }
+        public static Quaternion Euler(Vector3 e) => Euler(e.x, e.y, e.z);
+        public static Quaternion Inverse(Quaternion q) => new Quaternion(-q.x, -q.y, -q.z, q.w);
+
+        public static float Lerp(float a, float b, float t) => a + (b - a) * t;
+        public static float Smooth(float a, float b, float x)
+        {
+            float t = Mathf.Clamp01((x - a) / (b - a));
+            return t * t * (3f - 2f * t);
+        }
+
+        // ---- Noise ----
+
+        static float Hash(int x, int y, int z)
+        {
+            unchecked
+            {
+                uint h = (uint)(x * 374761393 + y * 668265263 + z * 1274126177);
+                h = (h ^ (h >> 13)) * 1274126177;
+                return ((h ^ (h >> 16)) & 0xFFFFFF) / (float)0xFFFFFF;
+            }
+        }
+
+        public static float Hash01(int x, int y) => Hash(x, y, 17);
+
+        /// <summary>Smooth value noise, 0-1.</summary>
+        public static float Noise(float x, float y, float z)
+        {
+            int ix = Mathf.FloorToInt(x), iy = Mathf.FloorToInt(y), iz = Mathf.FloorToInt(z);
+            float fx = x - ix, fy = y - iy, fz = z - iz;
+            fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); fz = fz * fz * (3 - 2 * fz);
+            float a = Lerp(Lerp(Hash(ix, iy, iz), Hash(ix + 1, iy, iz), fx), Lerp(Hash(ix, iy + 1, iz), Hash(ix + 1, iy + 1, iz), fx), fy);
+            float b = Lerp(Lerp(Hash(ix, iy, iz + 1), Hash(ix + 1, iy, iz + 1), fx), Lerp(Hash(ix, iy + 1, iz + 1), Hash(ix + 1, iy + 1, iz + 1), fx), fy);
+            return Lerp(a, b, fz);
+        }
+
+        /// <summary>Value noise that repeats every <paramref name="period"/> cells, for tiling textures.</summary>
+        public static float TileNoise(float x, float y, int period, int seed)
+        {
+            int ix = Mathf.FloorToInt(x), iy = Mathf.FloorToInt(y);
+            float fx = x - ix, fy = y - iy;
+            fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+            int x0 = Mod(ix, period), x1 = Mod(ix + 1, period), y0 = Mod(iy, period), y1 = Mod(iy + 1, period);
+            return Lerp(Lerp(Hash(x0, y0, seed), Hash(x1, y0, seed), fx), Lerp(Hash(x0, y1, seed), Hash(x1, y1, seed), fx), fy);
+        }
+
+        public static float TileFbm(float u, float v, int period, int octaves, int seed)
+        {
+            float sum = 0, amp = 0.5f, norm = 0;
+            for (int i = 0; i < octaves; i++)
+            {
+                sum += TileNoise(u * period, v * period, period, seed + i) * amp;
+                norm += amp; amp *= 0.5f; period *= 2;
+            }
+            return sum / norm;
+        }
+
+        public static int Mod(int a, int b) { int m = a % b; return m < 0 ? m + b : m; }
+
+        // ---- Easing ----
+
+        public static float Ease(string name, float t)
+        {
+            t = Mathf.Clamp01(t);
+            switch (name)
+            {
+                case "Linear": return t;
+                case "Bounce":
+                {
+                    const float n = 7.5625f, d = 2.75f;
+                    if (t < 1 / d) return n * t * t;
+                    if (t < 2 / d) { t -= 1.5f / d; return n * t * t + 0.75f; }
+                    if (t < 2.5f / d) { t -= 2.25f / d; return n * t * t + 0.9375f; }
+                    t -= 2.625f / d; return n * t * t + 0.984375f;
+                }
+                case "Snap back": { const float c = 1.70158f; float u = t - 1; return 1 + (c + 1) * u * u * u + c * u * u; }
+                default: return t * t * (3 - 2 * t);
+            }
+        }
+    }
+}

@@ -1,0 +1,207 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace StoryMaker
+{
+    /// <summary>Geometry that hasn't been uploaded to Unity yet.</summary>
+    public sealed class MeshData
+    {
+        public List<Vector3> v = new List<Vector3>();
+        public List<Vector3> n = new List<Vector3>();
+        public List<Vector2> uv = new List<Vector2>();
+        public List<int> t = new List<int>();
+        public BoneWeight[] weights;
+
+        public void Tri(Vector3 a, Vector3 b, Vector3 c)
+        {
+            int i = v.Count;
+            v.Add(a); v.Add(b); v.Add(c);
+            t.Add(i); t.Add(i + 1); t.Add(i + 2);
+        }
+
+        public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d) { Tri(a, b, c); Tri(a, c, d); }
+
+        public MeshData Append(MeshData o, Vector3 offset)
+        {
+            int b = v.Count;
+            foreach (var p in o.v) v.Add(p + offset);
+            foreach (var i in o.t) t.Add(b + i);
+            return this;
+        }
+
+        /// <summary>Axis-aligned box, from min to max corner.</summary>
+        public MeshData Box(Vector3 a, Vector3 b)
+        {
+            var p = new Vector3[8];
+            for (int i = 0; i < 8; i++) p[i] = new Vector3((i & 1) == 0 ? a.x : b.x, (i & 2) == 0 ? a.y : b.y, (i & 4) == 0 ? a.z : b.z);
+            Quad(p[0], p[2], p[3], p[1]); Quad(p[5], p[7], p[6], p[4]);   // -z, +z
+            Quad(p[4], p[6], p[2], p[0]); Quad(p[1], p[3], p[7], p[5]);   // -x, +x
+            Quad(p[2], p[6], p[7], p[3]); Quad(p[0], p[1], p[5], p[4]);   // +y, -y
+            return this;
+        }
+
+        public float SignedVolume()
+        {
+            float s = 0;
+            for (int i = 0; i < t.Count; i += 3) s += Vector3.Dot(v[t[i]], Vector3.Cross(v[t[i + 1]], v[t[i + 2]]));
+            return s / 6f;
+        }
+
+        public MeshData Flip()
+        {
+            for (int i = 0; i < t.Count; i += 3) { int x = t[i + 1]; t[i + 1] = t[i + 2]; t[i + 2] = x; }
+            return this;
+        }
+
+        /// <summary>Makes a closed mesh face outwards. Unity treats clockwise triangles as front faces, which gives a positive volume here.</summary>
+        public MeshData Outward() => SignedVolume() < 0 ? Flip() : this;
+
+        /// <summary>Welds vertices and smooths normals wherever faces meet at less than <paramref name="angle"/> degrees.</summary>
+        public MeshData Smooth(float angle)
+        {
+            float cos = Mathf.Cos(angle * MathX.Deg);
+            int triCount = t.Count / 3;
+            var faceN = new Vector3[triCount];
+            var faces = new Dictionary<(int, int, int), List<int>>();
+            (int, int, int) Key(Vector3 p) => ((int)Math.Round(p.x * 10000), (int)Math.Round(p.y * 10000), (int)Math.Round(p.z * 10000));
+            for (int f = 0; f < triCount; f++)
+            {
+                Vector3 a = v[t[f * 3]], b = v[t[f * 3 + 1]], c = v[t[f * 3 + 2]];
+                faceN[f] = Vector3.Cross(b - a, c - a);
+                for (int k = 0; k < 3; k++)
+                {
+                    var key = Key(v[t[f * 3 + k]]);
+                    if (!faces.TryGetValue(key, out var list)) faces[key] = list = new List<int>();
+                    list.Add(f);
+                }
+            }
+            var nv = new List<Vector3>(); var nn = new List<Vector3>(); var nt = new List<int>(t.Count);
+            var seen = new Dictionary<(int, int, int, int, int, int), int>();
+            for (int f = 0; f < triCount; f++)
+            {
+                if (faceN[f].sqrMagnitude < 1e-16f) continue;
+                var fn = faceN[f].normalized;
+                for (int k = 0; k < 3; k++)
+                {
+                    var p = v[t[f * 3 + k]];
+                    var key = Key(p);
+                    var sum = Vector3.zero;
+                    foreach (var g in faces[key]) if (Vector3.Dot(faceN[g].normalized, fn) >= cos) sum += faceN[g];
+                    sum = sum.normalized;
+                    var nk = (key.Item1, key.Item2, key.Item3, (int)Math.Round(sum.x * 200), (int)Math.Round(sum.y * 200), (int)Math.Round(sum.z * 200));
+                    if (!seen.TryGetValue(nk, out var idx)) { idx = nv.Count; seen[nk] = idx; nv.Add(p); nn.Add(sum); }
+                    nt.Add(idx);
+                }
+            }
+            v = nv; n = nn; t = nt;
+            uv = new List<Vector2>(new Vector2[v.Count]);
+            return this;
+        }
+
+        /// <summary>Copy with world-scale box-projected UVs, so textures keep their size however the shape is stretched.</summary>
+        public MeshData BoxMapped(Vector3 scale, float tiling)
+        {
+            var o = new MeshData();
+            var map = new Dictionary<(int, int), int>();
+            float inv = 1f / Mathf.Max(0.01f, tiling);
+            for (int i = 0; i < t.Count; i += 3)
+            {
+                Vector3 a = Mul(v[t[i]], scale), b = Mul(v[t[i + 1]], scale), c = Mul(v[t[i + 2]], scale);
+                var fn = Vector3.Cross(b - a, c - a);
+                float x = Mathf.Abs(fn.x), y = Mathf.Abs(fn.y), z = Mathf.Abs(fn.z);
+                int axis = y >= x && y >= z ? 1 : x >= z ? 0 : 2;
+                for (int k = 0; k < 3; k++)
+                {
+                    var key = (t[i + k], axis);
+                    if (!map.TryGetValue(key, out var idx))
+                    {
+                        idx = o.v.Count; map[key] = idx;
+                        var p = Mul(v[t[i + k]], scale);
+                        o.v.Add(v[t[i + k]]); o.n.Add(n[t[i + k]]);
+                        o.uv.Add((axis == 0 ? new Vector2(p.z, p.y) : axis == 1 ? new Vector2(p.x, p.z) : new Vector2(p.x, p.y)) * inv);
+                    }
+                    o.t.Add(idx);
+                }
+            }
+            return o;
+        }
+
+        /// <summary>
+        /// Trims away everything where <paramref name="cut"/> is positive, leaving a crisp edge, then folds a hem inwards along it
+        /// so thin cloth looks like it has thickness.
+        /// </summary>
+        public MeshData Clip(Func<Vector3, float> cut, float hem)
+        {
+            var c = new float[v.Count];
+            System.Threading.Tasks.Parallel.For(0, c.Length, i => c[i] = cut(v[i]));
+            var o = new MeshData();
+            var kept = new int[v.Count];
+            for (int i = 0; i < kept.Length; i++) kept[i] = -1;
+            var split = new Dictionary<long, int>();
+            int Keep(int i)
+            {
+                if (kept[i] < 0) { kept[i] = o.v.Count; o.v.Add(v[i]); o.n.Add(n[i]); }
+                return kept[i];
+            }
+            int Split(int a, int b)
+            {
+                long key = a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a;
+                if (split.TryGetValue(key, out var idx)) return idx;
+                Vector3 pa = v[a], pb = v[b];
+                float ta = 0, tb = 1, ca = c[a], cb = c[b], t = ca / (ca - cb);
+                for (int k = 0; k < 4; k++)
+                {
+                    float x = cut(Vector3.LerpUnclamped(pa, pb, t));
+                    if (x < 0 == ca < 0) { ta = t; ca = x; } else { tb = t; cb = x; }
+                    t = Mathf.Abs(ca - cb) < 1e-9f ? ta : ta + (tb - ta) * ca / (ca - cb);
+                }
+                idx = split[key] = o.v.Count;
+                o.v.Add(Vector3.LerpUnclamped(pa, pb, t)); o.n.Add(Vector3.LerpUnclamped(n[a], n[b], t).normalized);
+                return idx;
+            }
+            var edges = new List<(int, int)>();
+            for (int i = 0; i < t.Count; i += 3)
+            {
+                int inside = 0;
+                for (int k = 0; k < 3; k++) if (c[t[i + k]] < 0) inside++;
+                if (inside == 0) continue;
+                if (inside == 3) { for (int k = 0; k < 3; k++) o.t.Add(Keep(t[i + k])); continue; }
+                int first = 0;
+                while ((c[t[i + first]] < 0) != (inside == 1)) first++;          // the odd one out
+                int a = t[i + first], b = t[i + (first + 1) % 3], d = t[i + (first + 2) % 3];
+                int ab = Split(a, b), ad = Split(a, d);
+                if (inside == 1) { o.t.Add(Keep(a)); o.t.Add(ab); o.t.Add(ad); edges.Add((ab, ad)); }
+                else { int kb = Keep(b), kd = Keep(d); o.t.Add(ab); o.t.Add(kb); o.t.Add(kd); o.t.Add(ab); o.t.Add(kd); o.t.Add(ad); edges.Add((ad, ab)); }
+            }
+            if (hem > 0)
+                foreach (var (a, b) in edges)
+                {
+                    // edge a->b has the kept surface on its left; the hem folds down behind it
+                    Vector3 pa = o.v[a], pb = o.v[b], qa = pa - o.n[a] * hem, qb = pb - o.n[b] * hem;
+                    var fn = Vector3.Cross(pb - qa, pa - qa);
+                    if (fn.sqrMagnitude < 1e-18f) continue;
+                    fn = fn.normalized;
+                    int i = o.v.Count;
+                    o.v.Add(pa); o.v.Add(pb); o.v.Add(qb); o.v.Add(qa);
+                    o.n.Add((fn + o.n[a]).normalized); o.n.Add((fn + o.n[b]).normalized); o.n.Add(fn); o.n.Add(fn);
+                    o.t.Add(i); o.t.Add(i + 3); o.t.Add(i + 1); o.t.Add(i + 1); o.t.Add(i + 3); o.t.Add(i + 2);
+                }
+            v = o.v; n = o.n; t = o.t;
+            uv = new List<Vector2>(new Vector2[v.Count]);
+            return this;
+        }
+
+        /// <summary>Adds an inward-facing copy of the surface below a height, for skirts and coats seen from underneath.</summary>
+        public MeshData Lining(float belowY, float depth)
+        {
+            int count = v.Count, tris = t.Count;
+            for (int i = 0; i < count; i++) { v.Add(v[i] - n[i] * depth); n.Add(-n[i]); uv.Add(Vector2.zero); }
+            for (int i = 0; i < tris; i += 3)
+                if (v[t[i]].y < belowY && v[t[i + 1]].y < belowY && v[t[i + 2]].y < belowY) { t.Add(t[i] + count); t.Add(t[i + 2] + count); t.Add(t[i + 1] + count); }
+            return this;
+        }
+
+        static Vector3 Mul(Vector3 a, Vector3 b) => new Vector3(a.x * b.x, a.y * b.y, a.z * b.z);
+    }
+}
