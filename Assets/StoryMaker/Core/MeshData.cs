@@ -135,6 +135,14 @@ namespace StoryMaker
         {
             var c = new float[v.Count];
             System.Threading.Tasks.Parallel.For(0, c.Length, i => c[i] = cut(v[i]));
+            // Vertices that almost touch the cut move onto it, so the edge isn't made of slivers.
+            for (int i = 0; i < t.Count; i++)
+            {
+                int a = t[i], b = t[i % 3 == 2 ? i - 2 : i + 1];
+                if (c[a] == 0 || c[b] == 0 || c[a] < 0 == c[b] < 0) continue;
+                float x = c[a] / (c[a] - c[b]);
+                if (x < 0.2f) { v[a] = Vector3.LerpUnclamped(v[a], v[b], x); c[a] = 0; } else if (x > 0.8f) { v[b] = Vector3.LerpUnclamped(v[a], v[b], x); c[b] = 0; }
+            }
             var o = new MeshData();
             var kept = new int[v.Count];
             for (int i = 0; i < kept.Length; i++) kept[i] = -1;
@@ -147,7 +155,9 @@ namespace StoryMaker
             int Split(int a, int b)
             {
                 long key = a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a;
+                if (c[a] == 0) key = -1 - a; else if (c[b] == 0) key = -1 - b;       // already on the cut: one vertex for all its edges
                 if (split.TryGetValue(key, out var idx)) return idx;
+                if (key < 0) { int on = (int)(-1 - key); idx = split[key] = o.v.Count; o.v.Add(v[on]); o.n.Add(n[on]); return idx; }
                 Vector3 pa = v[a], pb = v[b];
                 float ta = 0, tb = 1, ca = c[a], cb = c[b], t = ca / (ca - cb);
                 for (int k = 0; k < 4; k++)
@@ -172,21 +182,38 @@ namespace StoryMaker
                 int a = t[i + first], b = t[i + (first + 1) % 3], d = t[i + (first + 2) % 3];
                 int ab = Split(a, b), ad = Split(a, d);
                 if (inside == 1) { o.t.Add(Keep(a)); o.t.Add(ab); o.t.Add(ad); edges.Add((ab, ad)); }
-                else { int kb = Keep(b), kd = Keep(d); o.t.Add(ab); o.t.Add(kb); o.t.Add(kd); o.t.Add(ab); o.t.Add(kd); o.t.Add(ad); edges.Add((ad, ab)); }
+                else
+                {
+                    int kb = Keep(b), kd = Keep(d);
+                    o.t.Add(ab); o.t.Add(kb); o.t.Add(kd);
+                    if (ab != ad) { o.t.Add(ab); o.t.Add(kd); o.t.Add(ad); edges.Add((ad, ab)); }
+                }
             }
             if (hem > 0)
+            {
+                // Each edge a->b has the kept surface on its left; the hem folds down behind it, shaded as one smooth band.
+                var facing = new Dictionary<int, Vector3>();
                 foreach (var (a, b) in edges)
                 {
-                    // edge a->b has the kept surface on its left; the hem folds down behind it
-                    Vector3 pa = o.v[a], pb = o.v[b], qa = pa - o.n[a] * hem, qb = pb - o.n[b] * hem;
-                    var fn = Vector3.Cross(pb - qa, pa - qa);
-                    if (fn.sqrMagnitude < 1e-18f) continue;
-                    fn = fn.normalized;
-                    int i = o.v.Count;
-                    o.v.Add(pa); o.v.Add(pb); o.v.Add(qb); o.v.Add(qa);
-                    o.n.Add((fn + o.n[a]).normalized); o.n.Add((fn + o.n[b]).normalized); o.n.Add(fn); o.n.Add(fn);
-                    o.t.Add(i); o.t.Add(i + 3); o.t.Add(i + 1); o.t.Add(i + 1); o.t.Add(i + 3); o.t.Add(i + 2);
+                    var f = Vector3.Cross(o.v[b] - o.v[a] + o.n[a] * hem, o.n[a] * hem);
+                    facing[a] = (facing.TryGetValue(a, out var x) ? x : Vector3.zero) + f; facing[b] = (facing.TryGetValue(b, out x) ? x : Vector3.zero) + f;
                 }
+                var strip = new Dictionary<int, int>();
+                int Fold(int a)
+                {
+                    if (strip.TryGetValue(a, out var i)) return i;
+                    strip[a] = i = o.v.Count;
+                    var f = facing[a].sqrMagnitude > 1e-18f ? facing[a].normalized : o.n[a];
+                    o.v.Add(o.v[a]); o.n.Add((f + o.n[a]).normalized);
+                    o.v.Add(o.v[a] - o.n[a] * hem); o.n.Add(f);
+                    return i;
+                }
+                foreach (var (a, b) in edges)
+                {
+                    int i = Fold(a), j = Fold(b);
+                    o.t.Add(i); o.t.Add(i + 1); o.t.Add(j); o.t.Add(j); o.t.Add(i + 1); o.t.Add(j + 1);
+                }
+            }
             v = o.v; n = o.n; t = o.t;
             uv = new List<Vector2>(new Vector2[v.Count]);
             return this;

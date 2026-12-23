@@ -25,7 +25,6 @@ namespace StoryMaker
         float yaw = 205f, pitch = 6f, dist = 4.1f, distTo = 4.1f; Vector3 aim = new Vector3(0, 0.86f, 0), aimTo = new Vector3(0, 0.86f, 0);
         bool turning, panning; Vector2 pressAt; bool pressed;
         string part = ""; Tool tool = Tool.Move;
-        float settle = -1f;
         Vector3 startPos, startScale; Quaternion startRot; bool dragging;
 
         public CharacterStage(EditorModel model, string id, Camera cam, VisualElement uiRoot, Action leave)
@@ -53,7 +52,7 @@ namespace StoryMaker
             outline = Looks.Attach(root, "Outline", wire, wireMat, Looks.HandleLayer).transform; outline.gameObject.SetActive(false);
             screen = new CharacterScreen(model, id, this);
             uiRoot.Add(screen.root);
-            Rebuild(true);
+            Rebuild();
         }
 
         static Vector3[] Corners()
@@ -87,12 +86,10 @@ namespace StoryMaker
 
         // ---- What the screen asks for ----
 
-        public void Rebuild(bool settled)
+        public void Rebuild()
         {
-            var d = screen != null ? screen.Def : null; if (d == null) return;
-            // Rough while a slider moves, full quality once it stops.
-            view.Set(d, settled ? 1f : 2f);
-            settle = settled ? -1f : 0.45f;
+            var d = screen != null ? screen.Def : null;
+            if (d != null) view.Set(d);
         }
 
         public void SetPreview(string anim, string expression) { view.StopPlaying(); view.anim = anim; view.expression = expression; }
@@ -115,7 +112,6 @@ namespace StoryMaker
             var mouse = Keys.Pointer;
             bool over = Panel.Covers(mouse) || Popups.AnyOpen;
             if (Keys.MouseDown(0) && !over) Panel.StopTyping();
-            if (settle > 0f && (settle -= dt) <= 0f) Rebuild(true);
             Shortcuts();
 
             // Turn, slide and zoom the view.
@@ -181,7 +177,7 @@ namespace StoryMaker
                 if (Keys.MouseDown(0) && !over && gizmo.Begin(cam, mouse)) { model.Flush(); dragging = true; turning = pressed = false; startPos = a.pos; startScale = a.scale; startRot = MathX.Euler(a.rot); }
                 return;
             }
-            if (!Keys.MouseHeld(0)) { gizmo.End(); dragging = false; model.Touch("char.part"); model.Flush(); Rebuild(true); return; }
+            if (!Keys.MouseHeld(0)) { gizmo.End(); dragging = false; model.Touch("char.part"); model.Flush(); Rebuild(); return; }
             var d = gizmo.Pull(cam, mouse, 0f, Keys.Ctrl ? 15f : 0f, startScale);
             var parent = t.parent;
             if (tool == Tool.Move) a.pos = Round(startPos + parent.InverseTransformVector(d.move), 1000f);

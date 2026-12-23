@@ -8,7 +8,7 @@ namespace StoryMaker.UI
     /// <summary>What the character creator needs from the 3D side.</summary>
     public interface ICharacterHost
     {
-        void Rebuild(bool settled);              // settled = the user let go, so build at full quality
+        void Rebuild();                          // the design changed
         void SetPreview(string anim, string expression);
         void SelectPart(string partId);          // shows the move/rotate/scale handles on an attached shape
         void SetTool(Tool tool);
@@ -41,7 +41,7 @@ namespace StoryMaker.UI
             root.pickingMode = PickingMode.Ignore;
             var top = Ui.Box("toolbar", Ui.Btn("Done", "back", host.Done, "primary"), Ui.Text("Character creator", "bar-title"), Ui.Gap(),
                 Ui.Box("seg", Ui.IconBtn("undo", () => model.Undo(), "Undo (Ctrl+Z)"), Ui.IconBtn("redo", () => model.Redo(), "Redo (Ctrl+Y)")),
-                Ui.Btn("Randomise", "dice", () => { model.Edit("random", () => CharacterCatalog.Randomise(Def, rng)); Refresh(); host.Rebuild(true); }, null, "Shuffle everything except the name"),
+                Ui.Btn("Randomise", "dice", () => { model.Edit("random", () => CharacterCatalog.Randomise(Def, rng)); Refresh(); host.Rebuild(); }, null, "Shuffle everything except the name"),
                 Ui.Btn("Reset", "loop", Reset, null, "Back to the base body"));
             string anim = "Idle", face = "Neutral";
             var foot = Ui.Box("creator-foot", Ui.Field("Animation", Ui.Dropdown(anim, Opt.List(PoseNames.All), v => { anim = v; host.SetPreview(anim, face); })), Ui.Field("Expression", Ui.Dropdown(face, Opt.List(ActionCatalog.Expressions), v => { face = v; host.SetPreview(anim, face); })),
@@ -59,16 +59,16 @@ namespace StoryMaker.UI
         {
             if (c != Change.Reload) return;
             if (Def == null) { host.Done(); return; }
-            Refresh(); host.Rebuild(true);
+            Refresh(); host.Rebuild();
         }
 
-        void Touch(string key, bool rebuild = true) { model.Touch("char." + key); if (rebuild) host.Rebuild(false); }
+        void Touch(string key, bool rebuild = true) { model.Touch("char." + key); if (rebuild) host.Rebuild(); }
 
         void Reset() => Popups.Confirm("Reset character", "Put every slider, style and colour back to the base body? Attached parts are removed too.", "Reset", () =>
         {
             var fresh = Def.body == "Female" ? CharacterCatalog.BaseFemale() : CharacterCatalog.BaseMale();
             model.Edit("reset", () => { Def.sliders = fresh.sliders; Def.styles = fresh.styles; Def.colors = fresh.colors; Def.parts.Clear(); });
-            part = ""; Refresh(); host.Rebuild(true);
+            part = ""; Refresh(); host.Rebuild();
         });
 
         public void Refresh()
@@ -82,10 +82,12 @@ namespace StoryMaker.UI
             side.Add(body);
             if (tab == "Body")
             {
-                body.Add(Ui.Field("Base", Ui.Tabs(new[] { "Female", "Male" }, d.body, v => { model.Edit("base", () => d.body = v); host.Rebuild(true); }, "small")));
+                body.Add(Ui.Field("Base", Ui.Tabs(new[] { "Female", "Male" }, d.body, v => { model.Edit("base", () => d.body = v); host.Rebuild(); }, "small")));
                 body.Add(Ui.SliderRow("Voice pitch", d.voice, 0.5f, 1.8f, v => { d.voice = v; Touch("voice", false); }, 1));
                 body.Add(Ui.ColorRow("Name colour", d.nameColor, c => { d.nameColor = c; Touch("namecolor", false); }));
             }
+            if (tab == "Clothes" && (CharacterCatalog.Wears(d, "top") || CharacterCatalog.Wears(d, "bottom") || CharacterCatalog.Wears(d, "shoes") || CharacterCatalog.Wears(d, "hat")))
+                body.Add(Ui.Btn("Remove all clothes", "close", () => { model.Edit("undress", () => CharacterCatalog.Undress(d)); Refresh(); host.Rebuild(); }, "wide", "Leaves a plain body to dress with shapes"));
             if (tab == "Parts") { Parts(d); }
             else
             {
@@ -97,7 +99,7 @@ namespace StoryMaker.UI
                     foreach (var o in s.options)
                     {
                         var chip = Ui.Box("chip" + (o == now ? " on" : ""), Ui.Text(o, "chip-text"));
-                        Ui.OnClick(chip, () => { foreach (var c in row.Children()) c.RemoveFromClassList("on"); chip.AddToClassList("on"); model.Edit("style", () => d.styles[s.key] = o); host.Rebuild(true); });
+                        Ui.OnClick(chip, () => { foreach (var c in row.Children()) c.RemoveFromClassList("on"); chip.AddToClassList("on"); model.Edit("style", () => d.styles[s.key] = o); if (tab == "Clothes") Refresh(); host.Rebuild(); });
                         row.Add(chip);
                     }
                     body.Add(Ui.Text(s.label, "sub-title")); body.Add(row);
@@ -105,20 +107,21 @@ namespace StoryMaker.UI
                 bool title = false;
                 foreach (var c in CharacterCatalog.Colors)
                 {
-                    if (c.tab != tab) continue;
+                    if (c.tab != tab || !CharacterCatalog.Wears(d, c.key)) continue;
                     if (!title) { title = true; body.Add(Ui.Text("Colours", "sub-title")); }
                     body.Add(Ui.ColorRow(c.label, CharacterCatalog.Color(d, c.key), v => { d.colors[c.key] = v; Touch("color." + c.key); }));
                     var tones = c.key == "skin" ? CharacterCatalog.SkinTones : c.key == "hair" ? CharacterCatalog.HairTones : null;
-                    if (tones != null) body.Add(Ui.Swatches(tones, v => { model.Edit("tone", () => d.colors[c.key] = v); Refresh(); host.Rebuild(true); }));
+                    if (tones != null) body.Add(Ui.Swatches(tones, v => { model.Edit("tone", () => d.colors[c.key] = v); Refresh(); host.Rebuild(); }));
                 }
-                body.Add(Ui.Text("Shape", "sub-title"));
+                title = false;
                 foreach (var s in CharacterCatalog.Sliders)
                 {
-                    if (s.tab != tab) continue;
+                    if (s.tab != tab || !CharacterCatalog.Wears(d, s.key)) continue;
+                    if (!title) { title = true; body.Add(Ui.Text("Shape", "sub-title")); }
                     var k = s.key;
                     body.Add(Ui.SliderRow(s.label, CharacterCatalog.Slider(d, k), -1, 1, v => { d.sliders[k] = v; Touch("slider." + k); }, 0));
                 }
-                body.Add(Ui.Text("Double-click a slider to reset it.", "dim pad"));
+                if (title) body.Add(Ui.Text("Double-click a slider to reset it.", "dim pad"));
             }
             Ui.KeepScroll(body, offset);
         }
@@ -138,7 +141,7 @@ namespace StoryMaker.UI
         public void DeletePart()
         {
             var a = Def.parts.Find(x => x.id == part); if (a == null) return;
-            model.Edit("delete part", () => Def.parts.Remove(a)); Choose(""); Refresh(); host.Rebuild(true);
+            model.Edit("delete part", () => Def.parts.Remove(a)); Choose(""); Refresh(); host.Rebuild();
         }
 
         void Parts(CharacterDef d)
@@ -155,7 +158,7 @@ namespace StoryMaker.UI
                     var a = new AttachmentDef { name = v, shape = v, pos = new Vector3(0, 0.28f, 0), scale = size * k };
                     a.surface.color = Hex.Parse("#D8B04A");
                     model.Edit("add part", () => d.parts.Add(a));
-                    Choose(a.id); Refresh(); host.Rebuild(true);
+                    Choose(a.id); Refresh(); host.Rebuild();
                 });
             }, "wide primary-line");
             body.Add(add);
@@ -164,8 +167,8 @@ namespace StoryMaker.UI
             {
                 bool open = a.id == part;
                 var row = Ui.Box("tree-row part-row" + (open ? " on" : ""), new Icon("cube", 14), Ui.Text(a.name, "tree-name"),
-                    Ui.IconBtn("copy", () => { var c = StoryJson.Clone(a); c.id = Ids.New(); model.Edit("copy part", () => d.parts.Add(c)); Choose(c.id); Refresh(); host.Rebuild(true); }, "Duplicate", "tiny"),
-                    Ui.IconBtn("trash", () => { model.Edit("delete part", () => d.parts.Remove(a)); Choose(""); Refresh(); host.Rebuild(true); }, "Delete", "tiny"));
+                    Ui.IconBtn("copy", () => { var c = StoryJson.Clone(a); c.id = Ids.New(); model.Edit("copy part", () => d.parts.Add(c)); Choose(c.id); Refresh(); host.Rebuild(); }, "Duplicate", "tiny"),
+                    Ui.IconBtn("trash", () => { model.Edit("delete part", () => d.parts.Remove(a)); Choose(""); Refresh(); host.Rebuild(); }, "Delete", "tiny"));
                 Ui.OnClick(row, () => { Choose(open ? "" : a.id); Refresh(); });
                 body.Add(row);
                 if (!open) continue;

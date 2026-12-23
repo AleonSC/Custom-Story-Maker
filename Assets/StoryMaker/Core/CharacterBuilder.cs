@@ -96,18 +96,17 @@ namespace StoryMaker
 
         CharacterBuilder(CharacterDef d, float detail) { def = d; this.detail = detail; female = d.body == "Female"; }
 
-        /// <param name="detail">1 = full quality, 2 = half resolution for quick previews.</param>
+        /// <param name="detail">1 = full quality, 2 = half resolution.</param>
         public static CharacterModel Build(CharacterDef d, float detail = 1f)
         {
             var b = new CharacterBuilder(d, detail);
             b.Sculpt();
-            b.Skin();
-            b.Clothes();
-            b.Hair();
-            b.Hat();
-            b.Glasses();
+            System.Threading.Tasks.Parallel.Invoke(b.Body, b.HeadSkin, b.Hands, b.Face, b.TopHalf, b.BottomHalf, b.Undershirt, b.Footwear, b.Hair, b.Hat, b.Glasses);
+            b.model.parts.Sort((x, y) => Array.IndexOf(Order, x.name) - Array.IndexOf(Order, y.name));
             return b.model;
         }
+
+        static readonly string[] Order = { "Body", "Head", "Hands", "Bottoms", "Undershirt", "Top", "Shoes", "Hair", "Beard", "Hat", "Glasses" };
 
         float S(string k) => CharacterCatalog.Slider(def, k);
         float M(string k, float amount) => 1f + S(k) * amount;
@@ -149,12 +148,12 @@ namespace StoryMaker
                 bp[a] = Side(shoulderR); bp[a + 1] = Side(shoulderR + armDir * elbow); bp[a + 2] = Side(shoulderR + armDir * wrist);
                 for (int i = 0; i < 3; i++) model.bindRot[a + i] = MathX.Euler(0, 0, 45 * s);
                 bp[l] = V(hipX * s, hipY, 0); bp[l + 1] = V(hipX * s, kneeY, 0.008f); bp[l + 2] = V(hipX * s, AnkleY, -0.012f);
-                Seg(a, bp[a], bp[a + 1], 0.045f); Seg(a + 1, bp[a + 1], bp[a + 2], 0.036f); Seg(a + 2, bp[a + 2], bp[a + 2] + Side(armDir) * 0.15f, 0.03f);
-                Seg(l, bp[l] + V(0, -0.03f, 0), bp[l + 1], 0.07f); Seg(l + 1, bp[l + 1], bp[l + 2], 0.05f); Seg(l + 2, bp[l + 2], V(hipX * s, 0.03f, 0.15f), 0.04f);
+                Seg(a, bp[a], bp[a + 1]); Seg(a + 1, bp[a + 1], bp[a + 2]); Seg(a + 2, bp[a + 2], bp[a + 2] + Side(armDir) * 0.15f);
+                Seg(l, bp[l] + V(0, -0.03f, 0), bp[l + 1]); Seg(l + 1, bp[l + 1], bp[l + 2]); Seg(l + 2, bp[l + 2], V(hipX * s, 0.03f, 0.15f));
             }
-            Seg((int)Bone.Hips, V(0, hipY, 0), V(0, spineY - 0.03f, 0), 0.10f); Seg((int)Bone.Spine, V(0, spineY, 0), V(0, chestY - 0.03f, 0), 0.10f);
-            Seg((int)Bone.Chest, V(0, chestY, 0), V(0, neckY - 0.06f, 0), 0.115f); Seg((int)Bone.Neck, V(0, neckY - 0.01f, -0.01f), V(0, headY - 0.02f, 0), 0.045f);
-            Seg((int)Bone.Head, V(0, headY + 0.05f, 0.01f), V(0, headY + 0.15f, 0), 0.085f);
+            Seg((int)Bone.Hips, V(0, hipY, 0), V(0, spineY - 0.03f, 0)); Seg((int)Bone.Spine, V(0, spineY, 0), V(0, chestY - 0.03f, 0));
+            Seg((int)Bone.Chest, V(0, chestY, 0), V(0, neckY - 0.06f, 0)); Seg((int)Bone.Neck, V(0, neckY - 0.01f, -0.01f), V(0, headY - 0.02f, 0));
+            Seg((int)Bone.Head, V(0, headY + 0.05f, 0.01f), V(0, headY + 0.15f, 0));
             model.hipHeight = hipsY;
             model.scale = (female ? 0.94f : 1f) * M("height", 0.17f);
             model.height = (headY + 0.232f * headScale) * model.scale;
@@ -181,9 +180,9 @@ namespace StoryMaker
             // Arms, along the bind direction
             float ar = (female ? 0.036f : 0.044f) * M("armSize", 0.3f) * (1 + 0.28f * fat - 0.14f * thin);
             Vector3 At(float along, float x = 0, float z = 0) => shoulderR + armRot * V(x, -along, z);
-            arm.Add(Blob.Cone(At(0.01f), At(elbow), ar * 1.04f, ar * 0.9f, 0.003f + 0.012f * mus));
+            arm.Add(Blob.Limb(At(0.01f), At(elbow), ar * 1.04f, ar * 0.9f, 0.003f + 0.012f * mus));
             arm.Add(Blob.Ball(At(0.03f, 0.002f), ar * 1.10f + 0.008f * mus));
-            arm.Add(Blob.Cone(At(elbow), At(wrist), ar * 0.93f, ar * 0.62f, 0.006f + 0.004f * mus));
+            arm.Add(Blob.Limb(At(elbow), At(wrist), ar * 0.93f, ar * 0.62f, 0.006f + 0.004f * mus));
             float hs = M("handSize", 0.3f) * (female ? 0.92f : 1.02f);
             Vector3 Hand(float x, float y, float z) => At(wrist - y * hs, x * hs, z * hs);
             hand.Add(Blob.Cone(At(wrist - 0.05f), At(wrist + 0.01f), ar * 0.7f, ar * 0.6f));
@@ -199,8 +198,8 @@ namespace StoryMaker
 
             // Legs (right side)
             float lr = M("legSize", 0.25f) * (1 + 0.3f * fat - 0.13f * thin);
-            leg.Add(Blob.Cone(V(hipX, hipY - 0.03f, -0.006f), V(hipX, kneeY, 0.004f), (female ? 0.079f : 0.077f) * lr, 0.052f * lr, 0.004f + 0.01f * mus));
-            leg.Add(Blob.Cone(V(hipX, kneeY, 0.004f), V(hipX, AnkleY, -0.012f), 0.05f * lr, 0.034f * (0.6f + 0.4f * lr), 0.002f));
+            leg.Add(Blob.Limb(V(hipX, hipY - 0.03f, -0.006f), V(hipX, kneeY, 0.004f), (female ? 0.079f : 0.077f) * lr, 0.052f * lr, 0.004f + 0.01f * mus));
+            leg.Add(Blob.Limb(V(hipX, kneeY, 0.004f), V(hipX, AnkleY, -0.012f), 0.05f * lr, 0.034f * (0.6f + 0.4f * lr), 0.002f));
             leg.Add(Blob.Ellipsoid(V(hipX, kneeY - 0.12f, -0.026f), V(0.042f, 0.1f, 0.036f) * lr * (1 + 0.15f * mus)));
             float fs = M("footSize", 0.25f) * (female ? 0.92f : 1f);
             foot.Add(Blob.Cone(V(hipX, AnkleY + 0.03f, -0.012f), V(hipX, 0.045f, -0.008f), 0.034f, 0.036f * fs));
@@ -209,9 +208,16 @@ namespace StoryMaker
             foot.Add(Blob.Ellipsoid(V(hipX + 0.006f, 0.022f, 0.125f * fs), V(0.044f, 0.024f, 0.05f) * fs));
 
             Head();
+
+            // Joints blend by how close each bone's flesh is, so the radii have to follow the sliders too.
+            void Girth(Bone b, float r) { segR[(int)b] = r; segR[(int)Skeleton.Mirror(b)] = r; }
+            Girth(Bone.Hips, hipW * 0.68f); Girth(Bone.Spine, waistW * 0.77f); Girth(Bone.Chest, chestW * 0.73f); Girth(Bone.Neck, nr); Girth(Bone.Head, 0.085f * headScale);
+            Girth(Bone.UpperArmR, ar * 1.02f); Girth(Bone.ForearmR, ar * 0.82f); Girth(Bone.HandR, 0.03f * hs);
+            Girth(Bone.ThighR, 0.07f * lr); Girth(Bone.CalfR, 0.05f * lr); Girth(Bone.FootR, 0.04f * fs);
+            foreach (var x in new[] { hand, foot, head, nose }) x.Close();
         }
 
-        void Seg(int i, Vector3 a, Vector3 b, float r) { segA[i] = a; segB[i] = b; segR[i] = r; }
+        void Seg(int i, Vector3 a, Vector3 b) { segA[i] = a; segB[i] = b; }
 
         // Head blobs live in head space: origin at the head bone, before headScale.
         float eyeX, eyeY, noseY, mouthY;
@@ -250,6 +256,13 @@ namespace StoryMaker
         }
         float HeadF(Vector3 p) => HeadLocal((p - V(0, headY, 0)) / headScale) * headScale;
 
+        /// <summary>Keeps big thighs from melting into each other, so the legs can still move apart.</summary>
+        float Apart(float d, Vector3 r, float half)
+        {
+            float gap = MathX.Lerp(half, -0.06f, MathX.Smooth(hipY - 0.13f, hipY - 0.07f, r.y)) - r.x;
+            return gap < d - 0.012f ? d : Sdf.Both(d, gap, 0.012f);
+        }
+
         // The body is symmetric, so limbs are only modelled on the right and points on the left are mirrored.
         static Vector3 R(Vector3 p) => p.x < 0 ? new Vector3(-p.x, p.y, p.z) : p;
 
@@ -257,33 +270,37 @@ namespace StoryMaker
         {
             var r = R(p);
             float t = trunk.Eval(p);
-            float limb = Sdf.Union(arm.Eval(r), hand.Eval(r), 0.02f);
-            float low = Sdf.Union(leg.Eval(r), Mathf.Max(foot.Eval(r), -r.y), 0.02f);
+            float limb = hand.Into(arm.Eval(r), r, 0.02f), low = Apart(leg.Eval(r), r, 0.012f);
+            if (!foot.Far(r, low, 0.02f)) low = Sdf.Union(low, Mathf.Max(foot.Eval(r), -r.y), 0.02f);
             float d = Mathf.Min(Sdf.Union(t, limb, 0.034f), Sdf.Union(t, low, 0.045f));
             return p.y > headY - 0.12f ? Sdf.Union(d, HeadF(p), 0.028f) : d;
         }
 
-        void Skin()
+        float NeckCut => headY - 0.04f;                 // where the body's mesh hands over to the head's finer one
+
+        void Body()
         {
-            float g = 0.0165f * detail, top = headY - 0.04f;
-            float reach = Reach();
+            float g = 0.0125f * detail, reach = Reach();
             var cover = Coverage();
-            // Body, minus hands (finer mesh below) and anything well inside clothing.
-            var body = Sdf.Mesh(p => Mathf.Abs(p.x) > shoulderX + 0.15f ? Mathf.Max(SkinF(p), Vector3.Dot(R(p) - shoulderR, armDir) - wrist - 0.004f) : SkinF(p), V(-reach, -0.03f, -0.24f), V(reach, top + g * 2, 0.3f), g);
+            // Everything but the hands, and minus anything well inside clothing.
+            var body = Sdf.Mesh(p => Mathf.Abs(p.x) > shoulderX + 0.15f ? Mathf.Max(SkinF(p), Vector3.Dot(R(p) - shoulderR, armDir) - wrist - 0.004f) : SkinF(p), V(-reach, -0.03f, -0.24f), V(reach, NeckCut + 0.033f, 0.3f), g);
             Cull(body, p => cover(p) < -0.007f);
             AddPart("Body", "skin", body, 0.35f);
+        }
 
-            float hg = 0.0075f * detail;
-            var headMesh = Sdf.Mesh(SkinF, V(-0.15f * headScale, top - 0.03f, -0.15f * headScale), V(0.15f * headScale, headY + 0.27f * headScale, 0.16f * headScale), hg);
-            AddPart("Head", "skin", headMesh, 0.35f);
+        void HeadSkin()
+        {
+            var m = Sdf.Mesh(SkinF, V(-0.15f * headScale, NeckCut - 0.03f, -0.15f * headScale), V(0.15f * headScale, headY + 0.27f * headScale, 0.16f * headScale), 0.0075f * detail);
+            AddPart("Head", "skin", m, 0.35f);
+        }
 
-            // Hand, meshed in arm space so the grid lines up with the fingers.
-            float fg = 0.0056f * detail;
+        void Hands()
+        {
+            // Meshed in arm space so the grid lines up with the fingers.
             Vector3 origin = shoulderR + armDir * wrist;
-            var h = Sdf.Mesh(q => Sdf.Union(arm.Eval(origin + armRot * q), hand.Eval(origin + armRot * q), 0.02f), V(-0.06f, -0.24f, -0.075f), V(0.05f, 0.016f, 0.09f), fg);
+            var h = Sdf.Mesh(q => Sdf.Union(arm.Eval(origin + armRot * q), hand.Eval(origin + armRot * q), 0.02f), V(-0.06f, -0.24f, -0.075f), V(0.05f, 0.016f, 0.09f), 0.0056f * detail);
             for (int i = 0; i < h.v.Count; i++) { h.v[i] = origin + armRot * h.v[i]; h.n[i] = armRot * h.n[i]; }
             AddPart("Hands", "skin", Mirrored(h), 0.35f);
-            Face();
         }
 
         float Reach() => shoulderX + (wrist + 0.02f) * 0.7072f + 0.06f;
@@ -292,12 +309,13 @@ namespace StoryMaker
         // Each garment is the body's own surface pushed outwards, then trimmed to shape with a cut function (positive = trimmed off).
 
         const float Hem = 0.02f;
-        bool OnePiece => Style("top") == "Dress" || Style("top") == "Robe";     // no separate bottoms
+        bool HasTop => Style("top") != "None";
+        bool HasBottom => CharacterCatalog.Wears(def, "bottom");
         float Loose => 0.006f * Mathf.Max(-0.5f, S("fit"));
 
         sealed class Garment
         {
-            public Func<Vector3, float> field, cut;
+            public Func<Vector3, float> field, cut, legs;
             public float minY, maxY;
             public bool skirt;
             public float Covers(Vector3 p) => Mathf.Max(field(p), cut(p));
@@ -306,30 +324,28 @@ namespace StoryMaker
         /// <summary>Everything clothes cover, for hiding skin underneath.</summary>
         Func<Vector3, float> Coverage()
         {
-            var worn = new List<Garment> { Top(Style("top")) };
-            if (!OnePiece) worn.Add(Bottom(Style("bottom")));
+            var worn = new List<Garment>();
+            if (HasTop) worn.Add(Top(Style("top")));
+            if (HasBottom) worn.Add(Bottom(Style("bottom")));
             if (Style("shoes") != "Barefoot") worn.Add(Shoes(Style("shoes")));
             return p => { float d = 1; foreach (var g in worn) d = Mathf.Min(d, g.Covers(p)); return d; };
         }
 
-        void Clothes()
+        void TopHalf() { if (HasTop) Wear("Top", "top", Top(Style("top")), Reach()); }
+        void BottomHalf() { if (HasBottom) Wear("Bottoms", "bottom", Bottom(Style("bottom")), 0.42f); }
+        void Undershirt() { if (CharacterCatalog.Wears(def, "trim")) Wear("Undershirt", "trim", Top("Inner"), 0.3f); }
+
+        void Footwear()
         {
-            float g = 0.0145f * detail;
-            string top = Style("top");
-            if (!OnePiece) Wear("Bottoms", "bottom", Bottom(Style("bottom")), 0.42f, g);
-            if (top == "Jacket" || top == "Coat" || top == "Hoodie") Wear("Undershirt", "trim", Top("Inner"), 0.3f, g);
-            Wear("Top", "top", Top(top), Reach(), g);
-            if (Style("shoes") != "Barefoot")
-            {
-                var s = Shoes(Style("shoes"));
-                var m = Sdf.Mesh(s.field, V(hipX - 0.09f, -0.02f, -0.12f), V(hipX + 0.1f, s.maxY + 0.03f, 0.27f), 0.0105f * detail).Clip(s.cut, Hem);
-                AddPart("Shoes", "shoes", Mirrored(m), 0.4f);
-            }
+            if (Style("shoes") == "Barefoot") return;
+            var s = Shoes(Style("shoes"));
+            var m = Sdf.Mesh(s.field, V(hipX - 0.09f, -0.02f, -0.12f), V(hipX + 0.1f, s.maxY + 0.03f, 0.27f), 0.0105f * detail).Clip(s.cut, Hem);
+            AddPart("Shoes", "shoes", Mirrored(m), 0.4f);
         }
 
-        void Wear(string name, string slot, Garment w, float reach, float cell)
+        void Wear(string name, string slot, Garment w, float reach)
         {
-            var m = Sdf.Mesh(w.field, V(-reach, w.minY - 0.04f, -0.4f), V(reach, w.maxY + 0.04f, 0.42f), cell).Clip(w.cut, w.skirt ? 0.01f : Hem);
+            var m = Sdf.Mesh(w.field, V(-reach, w.minY - 0.04f, -0.4f), V(reach, w.maxY + 0.04f, 0.42f), 0.0125f * detail).Clip(w.cut, w.skirt ? 0.01f : Hem);
             if (w.skirt) m.Lining(hipY - 0.02f, 0.01f);
             AddPart(name, slot, m, 0.12f, w.skirt);
         }
@@ -357,18 +373,24 @@ namespace StoryMaker
             }
             float sleeveAt = sleeve * wrist, sleeveTh = th * (sleeve > 0.6f ? 0.75f : 0.95f), neckTop = neckY + 0.065f, vDepth = chestY + 0.02f;
             var neckC = V(0, neckY + 0.032f, 0.012f);
-            var skirt = skirtTo > 0 ? SkirtField(spineY + 0.05f, skirtTo - 0.03f, flare, th) : null;
-            float hemF = skirtTo > 0 ? skirtTo : hem, legsUnder = hem < hipY ? 1 : 0;
-            bool hood = style == "Hoodie";
+            var flared = skirtTo > 0 ? SkirtField(spineY + 0.05f, skirtTo - 0.03f, flare, th) : null;
+            Func<Vector3, float> skirt = null; if (flared != null) skirt = p => flared(p) + 12f * Sq(Mathf.Max(0, p.y - spineY + 0.01f));    // sinks under the bodice above the waist
+            float hemF = skirtTo > 0 ? skirtTo : hem;
+            bool legsUnder = hem < hipY;
+            bool hood = style == "Hoodie", inner = style == "Inner";
+            // Tops hang over whatever is worn below them, however wide the hips and thighs get.
+            bool over = skirt == null && !inner && HasBottom, overLegs = over && !Style("bottom").Contains("kirt");
+            var below = over ? Bottom(Style("bottom")) : null;
             return new Garment
             {
                 minY = hemF, maxY = neckTop + 0.02f, skirt = skirt != null,
                 field = p =>
                 {
                     float d = trunk.Eval(p) - th;
-                    if (legsUnder > 0 && p.y < hipY + 0.08f) d = Sdf.Union(d, leg.Eval(R(p)) - th, 0.05f);
+                    if (overLegs) d = Sdf.Union(d, below.legs(R(p)) - 0.005f, 0.045f); else if (over) d = Sdf.Union(d, below.field(p) - 0.004f, 0.012f);
+                    if (legsUnder) d = Sdf.Union(d, leg.Eval(R(p)) - th, 0.05f);
                     if (sleeve > 0) d = Sdf.Union(d, arm.Eval(R(p)) - sleeveTh, drape);
-                    if (skirt != null) d = Sdf.Union(Mathf.Max(d, spineY - 0.05f - p.y), skirt(p), 0.03f);
+                    if (skirt != null) d = Sdf.Union(d, skirt(p), 0.03f);
                     if (hood)
                     {
                         var q = p - V(0, neckY + 0.008f, -0.02f);              // folded hood resting on the shoulders
@@ -383,7 +405,8 @@ namespace StoryMaker
                     float c = Mathf.Max(hemF - p.y, Mathf.Max(p.y - neckTop, collar - (p - neckC).magnitude));
                     if (sleeve > 0) { if (arm.Eval(r) < trunk.Eval(p)) c = Mathf.Max(c, Vector3.Dot(r - shoulderR, armDir) - sleeveAt); }
                     else c = Mathf.Max(c, 0.064f - (r - shoulderR - V(0.026f, 0.004f, 0)).magnitude);
-                    if (open > 0 && p.z > 0) c = Mathf.Max(c, open + 0.045f * MathX.Smooth(vDepth, neckY, p.y) - Mathf.Abs(p.x));      // open front with a V at the neck
+                    if (inner) c = Mathf.Max(c, Mathf.Abs(p.x) - 0.1f);          // only its front ever shows; the rest would poke out at the armpits
+                    if (open > 0 && p.z > 0) c = Sdf.Both(c, open + 0.045f * MathX.Smooth(vDepth, neckY, p.y) - Mathf.Abs(p.x), 0.02f);      // open front with a V at the neck
                     return c;
                 }
             };
@@ -403,10 +426,11 @@ namespace StoryMaker
                 float t = Mathf.Clamp01((topY - p.y) / len);
                 float toHip = Mathf.Clamp01(t / Mathf.Max(0.05f, hipT)), below = Mathf.Clamp01((t - hipT) / Mathf.Max(0.05f, 1 - hipT));
                 toHip = toHip * (2 - toHip);
+                below = below * below * (2 - below);                            // eases out from the hips instead of bending there
                 float fold = 1 + 0.045f * below * Mathf.Cos(Mathf.Atan2(p.x, p.z) * 9);
                 float rx = (MathX.Lerp(rx0, hipR + 0.012f, toHip) + flare * below + th) * fold, rz = (MathX.Lerp(rz0, hipR * 0.86f + 0.02f, toHip) + flare * 0.9f * below + th) * fold;
                 float d = (Mathf.Sqrt(Sq(p.x / rx) + Sq(p.z / rz)) - 1) * Mathf.Min(rx, rz) * 0.9f;
-                return Mathf.Max(d, p.y - topY - 0.01f);
+                return p.y > topY ? d + (p.y - topY) * 0.35f : d;               // fades into whatever is worn above
             };
         }
 
@@ -426,16 +450,8 @@ namespace StoryMaker
             float cut = style == "Shorts" ? kneeY + 0.05f : AnkleY - 0.015f;
             cut = Mathf.Clamp(cut - 0.28f * S("legs"), AnkleY - 0.03f, hipY - 0.12f);
             float th = 0.008f + Loose, legTh = 0.010f + 0.010f * (style == "Shorts" ? 1.2f : 0.6f) + 1.6f * Loose;
-            return new Garment
-            {
-                minY = cut, maxY = waist, cut = p => Mathf.Max(cut - p.y, p.y - waist),
-                field = p =>
-                {
-                    var r = R(p);
-                    float l = Mathf.Min(leg.Eval(r), Straight(r)) - legTh * (0.3f + 0.7f * MathX.Smooth(hipY - 0.05f, kneeY, p.y));
-                    return Sdf.Union(trunk.Eval(p) - th, l, 0.04f);
-                }
-            };
+            Func<Vector3, float> legs = r => Apart(Mathf.Min(leg.Eval(r), Straight(r)) - legTh * (0.3f + 0.7f * MathX.Smooth(hipY - 0.05f, kneeY, r.y)), r, 0.0085f);
+            return new Garment { minY = cut, maxY = waist, legs = legs, cut = p => Mathf.Max(cut - p.y, p.y - waist), field = p => Sdf.Union(trunk.Eval(p) - th, legs(R(p)), 0.04f) };
         }
 
         /// <summary>Trouser legs fall straighter than the calf does.</summary>
@@ -785,17 +801,34 @@ namespace StoryMaker
                 float down = MathX.Smooth(headY - 0.03f, neckY - 0.08f, m.v[i].y) * 0.75f;
                 m.weights[i] = new BoneWeight { boneIndex0 = (int)Bone.Head, weight0 = 1 - down, boneIndex1 = (int)Bone.Chest, weight1 = down };
             }
-            if (m.t.Count > 0) model.parts.Add(new SkinPart { name = name, slot = slot, mesh = m, smooth = smooth, metallic = metallic });
+            if (m.t.Count > 0) lock (model.parts) model.parts.Add(new SkinPart { name = name, slot = slot, mesh = m, smooth = smooth, metallic = metallic });
         }
 
         void AddPart(string name, string slot, MeshData m, float smooth, bool skirt = false)
         {
             m.weights = new BoneWeight[m.v.Count];
-            for (int i = 0; i < m.v.Count; i++) m.weights[i] = skirt && m.v[i].y < hipY + 0.03f && Mathf.Abs(m.v[i].x) < hipX + 0.3f && !OnArm(m.v[i]) ? SkirtWeight(m.v[i]) : Weigh(m.v[i]);
-            if (m.t.Count > 0) model.parts.Add(new SkinPart { name = name, slot = slot, mesh = m, smooth = smooth });
+            System.Threading.Tasks.Parallel.For(0, m.v.Count, i =>
+            {
+                var p = m.v[i];
+                bool cloth = skirt && p.y < hipY + 0.13f && Mathf.Abs(p.x) < hipX + 0.3f && !OnArm(p);
+                m.weights[i] = !cloth ? Weigh(p) : p.y < hipY + 0.03f ? SkirtWeight(p) : Settle(Weigh(p), MathX.Smooth(hipY + 0.13f, hipY + 0.03f, p.y));
+            });
+            if (m.t.Count > 0) lock (model.parts) model.parts.Add(new SkinPart { name = name, slot = slot, mesh = m, smooth = smooth });
         }
 
         bool OnArm(Vector3 p) => arm.Eval(R(p)) < Mathf.Min(trunk.Eval(p), leg.Eval(R(p)));
+
+        /// <summary>Hands part of the weight over to the hips, so a bodice runs into its skirt without a step.</summary>
+        static BoneWeight Settle(BoneWeight w, float share)
+        {
+            const int hips = (int)Bone.Hips;
+            w.weight0 *= 1 - share; w.weight1 *= 1 - share; w.weight2 *= 1 - share; w.weight3 *= 1 - share;
+            if (w.boneIndex0 == hips) w.weight0 += share;
+            else if (w.boneIndex1 == hips) w.weight1 += share;
+            else if (w.boneIndex2 == hips) w.weight2 += share;
+            else { share += w.weight3; w.boneIndex3 = hips; w.weight3 = share; }
+            return w;
+        }
 
         BoneWeight SkirtWeight(Vector3 p)
         {
@@ -805,25 +838,40 @@ namespace StoryMaker
 
         BoneWeight Weigh(Vector3 p)
         {
-            Span<float> d = stackalloc float[Skeleton.Count];
-            int near = 0;
-            for (int i = 0; i < Skeleton.Count; i++)
+            const int N = Skeleton.Count;
+            Span<float> d = stackalloc float[N], pull = stackalloc float[N];
+            float least = 10f;
+            for (int i = 0; i < N; i++)
             {
                 Vector3 ba = segB[i] - segA[i], pa = p - segA[i];
                 float t = Mathf.Clamp01(Vector3.Dot(pa, ba) / ba.sqrMagnitude);
                 d[i] = (pa - ba * t).magnitude - segR[i];
-                if (d[i] < d[near]) near = i;
+                if (d[i] < least) least = d[i];
             }
-            var w = new BoneWeight { boneIndex0 = near, weight0 = 1 };
-            // Blend only with directly connected bones, so legs and arms never pull on each other.
-            int n = 1; float sum = 1;
-            for (int i = 0; i < Skeleton.Count && n < 4; i++)
+            // A bone pulls when it is close and joined to whichever bone is closest, so legs and arms never drag each other along.
+            // "Closest" fades from one bone to the next rather than switching, which would crease the skin along the border.
+            for (int j = 0; j < N; j++)
             {
-                if (i == near || Skeleton.Parent[i] != near && Skeleton.Parent[near] != i) continue;
-                float x = Mathf.Exp(-(d[i] - d[near]) / 0.02f);
-                if (x < 0.02f) continue;
-                if (n == 1) { w.boneIndex1 = i; w.weight1 = x; } else if (n == 2) { w.boneIndex2 = i; w.weight2 = x; } else { w.boneIndex3 = i; w.weight3 = x; }
-                n++; sum += x;
+                float own = d[j] - least; if (own > 0.05f) continue;
+                own = Mathf.Exp(-own / 0.008f);
+                for (int i = 0; i < N; i++) if (d[i] - least < 0.08f && (i == j || Skeleton.Parent[i] == j || Skeleton.Parent[j] == i)) pull[i] += own;
+            }
+            // Each leg keeps to its own side; only the skin between the hips is shared.
+            float share = MathX.Lerp(0.0005f, 0.025f, MathX.Smooth(hipY - 0.12f, hipY - 0.05f, p.y)), right = MathX.Smooth(-share, share, p.x);
+            for (int i = 0; i < 3; i++) { pull[(int)Bone.ThighR + i] *= right; pull[(int)Bone.ThighL + i] *= 1 - right; }
+            var w = new BoneWeight(); float sum = 0;
+            for (int n = 0; n < 4; n++)
+            {
+                int best = -1; float most = 0;
+                for (int i = 0; i < N; i++)
+                {
+                    if (pull[i] <= 0) continue;
+                    float x = pull[i] * Mathf.Max(0, Mathf.Exp(-(d[i] - least) / 0.02f) - 0.018f);
+                    if (x > most) { most = x; best = i; }
+                }
+                if (best < 0) break;
+                pull[best] = 0; sum += most;
+                if (n == 0) { w.boneIndex0 = best; w.weight0 = most; } else if (n == 1) { w.boneIndex1 = best; w.weight1 = most; } else if (n == 2) { w.boneIndex2 = best; w.weight2 = most; } else { w.boneIndex3 = best; w.weight3 = most; }
             }
             w.weight0 /= sum; w.weight1 /= sum; w.weight2 /= sum; w.weight3 /= sum;
             return w;

@@ -51,20 +51,20 @@ namespace StoryMaker
         static readonly Dictionary<string, Body> bodies = new Dictionary<string, Body>();
         static readonly List<string> idle = new List<string>();
 
-        static string Key(CharacterDef d, float detail)
+        static string Key(CharacterDef d)
         {
-            var sb = new StringBuilder(d.body).Append(detail.ToString("0.0"));
+            var sb = new StringBuilder(d.body);
             foreach (var s in CharacterCatalog.Sliders) sb.Append('|').Append(CharacterCatalog.Slider(d, s.key).ToString("0.000"));
             foreach (var s in CharacterCatalog.Styles) sb.Append('|').Append(CharacterCatalog.Style(d, s.key));
             return sb.ToString();
         }
 
-        static Body Take(string key, CharacterDef def, float detail)
+        static Body Take(string key, CharacterDef def)
         {
             if (!bodies.TryGetValue(key, out var b))
             {
                 var copy = StoryJson.Clone(def);
-                bodies[key] = b = new Body { task = Task.Run(() => CharacterBuilder.Build(copy, detail)) };
+                bodies[key] = b = new Body { task = Task.Run(() => CharacterBuilder.Build(copy)) };
             }
             if (b.users++ == 0) idle.Remove(key);
             return b;
@@ -103,6 +103,7 @@ namespace StoryMaker
         readonly List<(Transform t, string group, float side)> lids = new List<(Transform, string, float)>();
         string key, nextKey;
         Body shown, next;
+        bool behind;                                    // the design has changed again since "next" was started
         Mesh lips, inside;
         float alpha = 1f;
         bool bodyless;
@@ -148,12 +149,14 @@ namespace StoryMaker
         }
 
         /// <summary>Shows a design. The old look stays until the new one is ready.</summary>
-        public void Set(CharacterDef d, float detail = 1f)
+        public void Set(CharacterDef d)
         {
             def = d;
-            var k = Key(d, detail);
+            var k = Key(d);
+            behind = false;
             if (k == key) { if (nextKey != null) { Give(nextKey); nextKey = null; next = null; } }
-            else if (k != nextKey) { var old = nextKey; next = Take(k, d, detail); nextKey = k; Give(old); }
+            else if (nextKey == null) { next = Take(k, d); nextKey = k; }
+            else behind = k != nextKey;         // Let the one being built finish: a moving slider would otherwise never show anything.
             Recolor(); Attachments();
         }
 
@@ -330,6 +333,7 @@ namespace StoryMaker
             {
                 if (next.Ready()) Swap();
                 else if (next.task == null) { Give(nextKey); bodies.Remove(nextKey); idle.Remove(nextKey); nextKey = null; next = null; }
+                if (next == null && behind) Set(def);
             }
             if (shown == null) return;
             if (playing != null && (playLeft -= dt) <= 0f) playing = null;

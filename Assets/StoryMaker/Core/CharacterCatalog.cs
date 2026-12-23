@@ -35,8 +35,8 @@ namespace StoryMaker
         {
             St("Hair", "hair", "Hairstyle", "hair", "Short", "Buzz cut", "Side part", "Spiky", "Mohawk", "Curly", "Afro", "Bob", "Long", "Wavy", "Ponytail", "Pigtails", "Bun", "Bald"),
             St("Hair", "beard", "Facial hair", "hair", "None", "Moustache", "Goatee", "Full beard", "Long beard"),
-            St("Clothes", "top", "Top", "top", "T-shirt", "Long sleeve", "Tank top", "Hoodie", "Jacket", "Coat", "Dress", "Robe"),
-            St("Clothes", "bottom", "Bottoms", "bottom", "Trousers", "Shorts", "Skirt", "Long skirt"),
+            St("Clothes", "top", "Top", "top", "T-shirt", "Long sleeve", "Tank top", "Hoodie", "Jacket", "Coat", "Dress", "Robe", "None"),
+            St("Clothes", "bottom", "Bottoms", "bottom", "Trousers", "Shorts", "Skirt", "Long skirt", "None"),
             St("Clothes", "shoes", "Shoes", "shoes", "Shoes", "Boots", "Barefoot"),
             St("Clothes", "hat", "Hat", "hat", "None", "Cap", "Beanie", "Top hat", "Cowboy hat", "Witch hat", "Crown", "Headband"),
             St("Clothes", "glasses", "Glasses", "glasses", "None", "Glasses", "Sunglasses", "Eyepatch"),
@@ -60,6 +60,27 @@ namespace StoryMaker
             var info = Array.Find(Styles, s => s.key == key);
             return c.styles.TryGetValue(key, out var v) && Array.IndexOf(info.options, v) >= 0 ? v : info.options[0];
         }
+
+        /// <summary>Whether a style, clothing colour or clothing slider shows on this character. Dresses and robes hide what's under them.</summary>
+        public static bool Wears(CharacterDef c, string key)
+        {
+            string top = Style(c, "top");
+            switch (key)
+            {
+                case "trim": return top == "Jacket" || top == "Coat" || top == "Hoodie";
+                case "bottom": return top != "Dress" && top != "Robe" && Style(c, "bottom") != "None";
+                case "shoes": return Style(c, "shoes") != "Barefoot";
+                case "sleeves": case "hem": return top != "None";
+                case "legs": return Wears(c, "bottom");
+                case "fit": return top != "None" || Wears(c, "bottom");
+                case "top": case "hat": case "glasses": case "beard": return Style(c, key) != "None";
+                default: return true;
+            }
+        }
+
+        /// <summary>Takes everything off, leaving the plain body to dress with shapes.</summary>
+        public static void Undress(CharacterDef c) { c.styles["top"] = c.styles["bottom"] = c.styles["hat"] = "None"; c.styles["shoes"] = "Barefoot"; }
+
         public static Color Color(CharacterDef c, string key) => c.colors.TryGetValue(key, out var v) ? v : DefaultColor(key);
 
         static Color DefaultColor(string key)
@@ -118,6 +139,8 @@ namespace StoryMaker
             if (rng.NextDouble() < 0.6) c.styles["beard"] = "None";
             if (rng.NextDouble() < 0.7) c.styles["hat"] = "None";
             if (rng.NextDouble() < 0.7) c.styles["glasses"] = "None";
+            if (c.styles["top"] == "None") c.styles["top"] = "T-shirt";
+            if (c.styles["bottom"] == "None") c.styles["bottom"] = "Trousers";
             if (c.styles["shoes"] == "Barefoot") c.styles["shoes"] = "Shoes";
             c.colors["skin"] = Hex.Parse(SkinTones[rng.Next(9)]);
             c.colors["hair"] = Hex.Parse(HairTones[rng.Next(10)]);

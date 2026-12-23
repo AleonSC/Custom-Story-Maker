@@ -72,10 +72,11 @@ namespace StoryMaker.Tests
         }
 
         [Test]
-        public void BothBaseCharactersBuildAtEveryExtreme([Values("Male", "Female")] string body, [Values(-1f, 0f, 1f)] float amount)
+        public void BothBaseCharactersBuildAtEveryExtreme([Values("Male", "Female")] string body, [Values(-1f, 0f, 1f)] float amount, [Values(false, true)] bool bare)
         {
             var c = body == "Male" ? CharacterCatalog.BaseMale() : CharacterCatalog.BaseFemale();
             foreach (var s in CharacterCatalog.Sliders) c.sliders[s.key] = amount;
+            if (bare) CharacterCatalog.Undress(c);
             var model = CharacterBuilder.Build(c, 3f);
             Assert.That(model.height, Is.InRange(1f, 2.6f));
             foreach (var p in model.parts)
@@ -83,6 +84,32 @@ namespace StoryMaker.Tests
                 Assert.AreEqual(p.mesh.v.Count, p.mesh.n.Count);
                 Assert.IsTrue(p.mesh.v.TrueForAll(v => !float.IsNaN(v.x + v.y + v.z) && v.magnitude < 5f), p.name);
             }
+        }
+
+        [Test]
+        public void LimbsStaySmoothAtEveryProportion([Values(-1f, 0f, 1f)] float size, [Values("build", "muscle", "armSize", "legSize")] string slider)
+        {
+            var c = CharacterCatalog.BaseMale();
+            CharacterCatalog.Undress(c); c.sliders[slider] = size;
+            var m = CharacterBuilder.Build(c).parts.Find(p => p.name == "Body").mesh;
+            // How far each triangle edge cuts below the curve its normals describe. Bumps show up long before 2 mm.
+            var gaps = new System.Collections.Generic.List<float>();
+            for (int i = 0; i < m.t.Count; i++)
+            {
+                int a = m.t[i], b = m.t[i % 3 == 2 ? i - 2 : i + 1];
+                gaps.Add(Mathf.Abs(Vector3.Dot(m.v[b] - m.v[a], m.n[b] - m.n[a])) / 8);
+            }
+            gaps.Sort();
+            Assert.Less(gaps[(int)(gaps.Count * 0.99f)], 0.0015f);
+        }
+
+        [Test]
+        public void ClothesCanAllComeOff()
+        {
+            var c = CharacterCatalog.BaseFemale();
+            CharacterCatalog.Undress(c);
+            var names = CharacterBuilder.Build(c, 3f).parts.ConvertAll(p => p.name);
+            CollectionAssert.AreEquivalent(new[] { "Body", "Head", "Hands", "Hair" }, names);
         }
     }
 }
