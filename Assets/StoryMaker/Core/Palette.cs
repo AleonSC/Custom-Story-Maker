@@ -1,0 +1,130 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using static StoryMaker.Make;
+
+namespace StoryMaker
+{
+    public sealed class PaletteEntry
+    {
+        public string name, group, hint = "";
+        public string icon;                       // drawn icon, or null to use a rendered picture
+        public string pictureKey;                 // what to render: "shape:Cube", "piece:Tree", "own:<id>", "person:<id>"
+        public Func<List<SceneObject>> build;     // the first object is the root, standing on y = 0 at the origin
+    }
+
+    /// <summary>Everything the "Add" panel offers.</summary>
+    public static class Palette
+    {
+        public static readonly string[] Tabs = { "Shapes", "Set pieces", "People", "Triggers", "Extras" };
+
+        public static List<PaletteEntry> Entries(string tab, Story story)
+        {
+            var l = new List<PaletteEntry>();
+            switch (tab)
+            {
+                case "Shapes":
+                    foreach (var s in ShapeLibrary.All) l.Add(new PaletteEntry { name = s.name, group = s.category, pictureKey = "shape:" + s.name, build = () => One(NewShape(s.name)) });
+                    break;
+                case "Set pieces":
+                    foreach (var p in story.pieces) l.Add(new PaletteEntry { name = p.name, group = "Saved by you", pictureKey = "own:" + p.id, build = () => StoryJson.CopyObjects(p.objects, out _) });
+                    foreach (var p in SetPieces.All) l.Add(new PaletteEntry { name = p.name, group = p.category, pictureKey = "piece:" + p.name, build = p.build });
+                    break;
+                case "People":
+                    foreach (var c in story.characters) l.Add(new PaletteEntry { name = c.name, group = "Your characters", pictureKey = "person:" + c.id, build = () => One(NewPerson(c)) });
+                    break;
+                case "Triggers":
+                    foreach (var t in Triggers) l.Add(new PaletteEntry { name = t.name, group = t.group, icon = t.icon, hint = t.hint, build = () => One(t.build(story)) });
+                    break;
+                default:
+                    foreach (var x in Extras) l.Add(new PaletteEntry { name = x.name, group = x.group, icon = x.icon, hint = x.hint, build = () => One(x.build()) });
+                    break;
+            }
+            return l;
+        }
+
+        static List<SceneObject> One(SceneObject o) => new List<SceneObject> { o };
+
+        public static SceneObject NewShape(string shape)
+        {
+            var info = ShapeLibrary.Get(shape);
+            var o = Shape(shape, Vector3.zero, info.size, "#C9C4BA");
+            float low = 0;
+            foreach (var p in info.Mesh.v) low = Mathf.Min(low, p.y);
+            o.pos.y = -low * info.size.y;
+            return o;
+        }
+
+        public static SceneObject NewPerson(CharacterDef c)
+        {
+            var o = Obj(ObjKind.Character, c.name, Vector3.zero, new Vector3(0, 180, 0));
+            o.actor = new ActorDef { design = c.id };
+            return o;
+        }
+
+        sealed class Preset { public string name, group, icon, hint; public Func<Story, SceneObject> build; }
+        sealed class Extra { public string name, group, icon, hint; public Func<SceneObject> build; }
+
+        static SceneObject Area(string name, TriggerWhen when, string color, Vector3 size, params StoryAction[] actions)
+        {
+            var o = Trigger(name, when, new Vector3(0, size.y / 2, 0), size, actions);
+            o.trigger.color = Hex.Parse(color);
+            return o;
+        }
+        static SceneObject Point(string name, TriggerWhen when, params StoryAction[] actions) => Area(name, when, "#B79AFF", Vector3.one * 0.8f, actions);
+
+        const string Walk = "#38C6F4", Press = "#FFC24B";
+        static readonly Preset[] Triggers =
+        {
+            new Preset { name = "Walk-in area", group = "Areas", icon = "area", hint = "Runs when the player walks in", build = _ => Area("Walk-in area", TriggerWhen.PlayerEnters, Walk, V(3, 2, 3)) },
+            new Preset { name = "Walk-out area", group = "Areas", icon = "exit", hint = "Runs when the player leaves", build = _ => Area("Walk-out area", TriggerWhen.PlayerLeaves, Walk, V(4, 2, 4)) },
+            new Preset { name = "Press E area", group = "Areas", icon = "hand", hint = "The player presses E to use it", build = _ => Area("Press E area", TriggerWhen.Interact, Press, V(2, 2, 2)) },
+            new Preset { name = "Conversation", group = "Ready-made", icon = "talk", hint = "Dialogue with two choices", build = _ =>
+            {
+                var o = Area("Conversation", TriggerWhen.Interact, Press, V(2.4f, 2, 2.4f), Say(ActionCatalog.Narrator, "Hello there! Do you need something?",
+                    Choice("Yes, please.", Say(ActionCatalog.Narrator, "Then follow me.").With("expression", "Happy")),
+                    Choice("No, thanks.", Say(ActionCatalog.Narrator, "Suit yourself."))));
+                o.trigger.prompt = "Talk"; o.trigger.once = false;
+                return o;
+            } },
+            new Preset { name = "Pick up item", group = "Ready-made", icon = "bag", hint = "Gives an item, then hides it", build = s =>
+            {
+                var o = Area("Pick up item", TriggerWhen.Interact, Press, V(1.5f, 1.5f, 1.5f), Do("anim", "who", ActionCatalog.Player, "anim", "Pick up", "seconds", "1.2", "wait", "yes"),
+                    Do("give", "item", s.items.Count > 0 ? s.items[0].id : ""), Do("sound", "sound", "Coin"), Do("hide"));
+                o.trigger.prompt = "Pick up";
+                return o;
+            } },
+            new Preset { name = "Way to a scene", group = "Ready-made", icon = "door", hint = "Takes the player to another scene", build = s =>
+            {
+                var o = Area("Way to a scene", TriggerWhen.Interact, Press, V(2, 2, 1.5f), Do("sound", "sound", "Door open"), Do("scene", "scene", s.scenes.Count > 1 ? s.scenes[1].id : ""));
+                o.trigger.prompt = "Go through"; o.trigger.once = false;
+                return o;
+            } },
+            new Preset { name = "Someone appears", group = "Ready-made", icon = "person", hint = "Shows a hidden character", build = _ => Area("Someone appears", TriggerWhen.PlayerEnters, Walk, V(4, 2, 2), Do("show", "style", "Puff of smoke"), Do("sound", "sound", "Whoosh")) },
+            new Preset { name = "Cutscene", group = "Ready-made", icon = "camera", hint = "Camera shot with a title", build = _ => Area("Cutscene", TriggerWhen.PlayerEnters, Walk, V(4, 2, 2), Do("camera", "seconds", "1.5"), Do("wait", "seconds", "3"), Do("camera_back")) },
+            new Preset { name = "Jump scare", group = "Ready-made", icon = "bolt", hint = "Something bursts out", build = _ => Area("Jump scare", TriggerWhen.PlayerEnters, Walk, V(3, 2, 2), Do("show", "style", "Instant"), Do("sound", "sound", "Scare", "volume", "1"), Do("shake", "strength", "1.5"), Do("wait", "seconds", "1.2"), Do("hide", "style", "Instant")) },
+            new Preset { name = "Ending", group = "Ready-made", icon = "flag", hint = "Finishes the story", build = _ => Area("Ending", TriggerWhen.PlayerEnters, Walk, V(3, 2, 3), Do("fade", "to", "Black"), Do("end")) },
+            new Preset { name = "Scene starts", group = "Automatic", icon = "play", hint = "Runs as soon as the scene opens", build = _ => Point("Scene starts", TriggerWhen.SceneStarts) },
+            new Preset { name = "Timer", group = "Automatic", icon = "clock", hint = "Runs after some seconds", build = _ => Point("Timer", TriggerWhen.Timer) },
+            new Preset { name = "When true", group = "Automatic", icon = "check", hint = "Runs when conditions are met", build = _ => { var o = Point("When true", TriggerWhen.ConditionsMet); o.trigger.conditions.Add(new Condition()); return o; } },
+            new Preset { name = "Reusable steps", group = "Automatic", icon = "loop", hint = "Only runs when something calls it", build = _ => { var o = Point("Reusable steps", TriggerWhen.OnlyWhenCalled); o.trigger.once = false; return o; } },
+        };
+
+        static readonly Extra[] Extras = BuildExtras();
+        static Extra[] BuildExtras()
+        {
+            var l = new List<Extra>
+            {
+                new Extra { name = "Light", group = "Lights", icon = "bulb", hint = "Shines in every direction", build = () => Make.Light(V(0, 2.4f, 0), "#FFDBA6", 3, 9) },
+                new Extra { name = "Spotlight", group = "Lights", icon = "spot", hint = "A cone of light", build = () => { var o = Make.Light(V(0, 4, 0), "#FFF1D6", 8, 14); o.name = "Spotlight"; o.rot = V(90, 0, 0); o.light.spot = true; o.light.shadows = true; return o; } },
+                new Extra { name = "Marker", group = "Story points", icon = "pin", hint = "A place to walk, spawn or teleport to", build = () => { var o = Obj(ObjKind.Marker, "Marker", Vector3.zero); o.marker = new MarkerDef(); return o; } },
+                new Extra { name = "Player start", group = "Story points", icon = "flag", hint = "Where the player begins", build = () => { var o = Obj(ObjKind.Marker, "Player Start", Vector3.zero); o.marker = new MarkerDef { playerStart = true, color = Hex.Parse("#4ADE80") }; return o; } },
+                new Extra { name = "Camera", group = "Story points", icon = "camera", hint = "A shot for cutscenes", build = () => { var o = Obj(ObjKind.Camera, "Camera", V(0, 1.6f, 0)); o.camera = new CameraDef(); return o; } },
+                new Extra { name = "Text", group = "Story points", icon = "text", hint = "Words in the world", build = () => { var o = Obj(ObjKind.Text, "Text", V(0, 1.2f, 0), V(0, 180, 0)); o.text = new TextDef(); return o; } },
+                new Extra { name = "Sound", group = "Story points", icon = "sound", hint = "A sound that comes from a place", build = () => { var o = Obj(ObjKind.Sound, "Sound", V(0, 1, 0)); o.sound = new SoundDef(); return o; } },
+            };
+            foreach (var e in ActionCatalog.Effects) l.Add(new Extra { name = e, group = "Effects", icon = "spark", hint = "", build = () => Make.Effect(e, V(0, 0.1f, 0), 1) });
+            return l.ToArray();
+        }
+    }
+}

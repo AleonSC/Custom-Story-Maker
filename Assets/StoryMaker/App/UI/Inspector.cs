@@ -1,0 +1,264 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace StoryMaker.UI
+{
+    /// <summary>The right-hand panel: properties of whatever is selected, or of the scene when nothing is.</summary>
+    public sealed class Inspector
+    {
+        public readonly VisualElement root;
+        readonly EditorModel model;
+        readonly IEditorHost host;
+        readonly ActionEditor actions;
+        VisualElement pos, rot, scale;
+        string shownId;
+
+        public Inspector(EditorModel model, IEditorHost host)
+        {
+            this.model = model; this.host = host;
+            root = Ui.Box("panel right");
+            actions = new ActionEditor(model, host);
+        }
+
+        void Touch(string key) => model.Touch(shownId + "." + key);
+
+        public void Refresh()
+        {
+            var before = root.Q<ScrollView>(); var offset = before != null ? before.scrollOffset : Vector2.zero; var was = shownId;
+            root.Clear();
+            pos = rot = scale = null;
+            var o = model.Primary;
+            shownId = o?.id ?? "scene:" + model.scene.id;
+            if (model.selection.Count > 1) Many();
+            else if (o != null) One(o);
+            else Scene();
+            if (was == shownId) Ui.KeepScroll(root.Q<ScrollView>(), offset);
+        }
+
+        public void Tick() { }
+
+        public void RefreshTransform()
+        {
+            var o = model.Primary;
+            if (o == null || pos == null) return;
+            Ui.Refresh(pos, o.pos); Ui.Refresh(rot, o.rot);
+            if (scale != null) Ui.Refresh(scale, o.scale);
+        }
+
+        // ---- Several objects ----
+
+        void Many()
+        {
+            var body = Ui.Scroll("inspect");
+            root.Add(Ui.Box("inspect-head", new Icon("group", 18), Ui.Text(model.selection.Count + " objects", "inspect-title after-icon")));
+            root.Add(body);
+            body.Add(Ui.Box("button-grid", Ui.Btn("Group", "group", () => model.GroupSelection(), null, "Ctrl+G"), Ui.Btn("Save as set piece", "save", SavePiece), Ui.Btn("Duplicate", "copy", () => model.DuplicateSelection(), null, "Ctrl+D"), Ui.Btn("Delete", "trash", () => model.DeleteSelection(), "danger-text")));
+            var shapes = model.WithChildren(model.SelectedRoots()).FindAll(x => x.shape != null);
+            if (shapes.Count == 0) return;
+            body.Add(Ui.Section("Look (all " + shapes.Count + " shapes)", "cube", out var s));
+            var f = shapes[0].shape.surface;
+            s.Add(Ui.ColorRow("Colour", f.color, c => { foreach (var x in shapes) x.shape.surface.color = c; model.Touch("many.color"); }));
+            s.Add(Ui.DropRow("Pattern", f.pattern, Opt.List(TextureGen.Names), v => { foreach (var x in shapes) x.shape.surface.pattern = v; model.Touch("many.pattern"); }));
+        }
+
+        void SavePiece() => Popups.Ask("Save as set piece", "Name", model.Primary?.name ?? "Set piece", "Save", n => { model.SavePiece(n); Popups.Toast(n + " is now under Add > Set pieces", "save"); });
+
+        // ---- One object ----
+
+        static string KindName(SceneObject o) => o.kind == ObjKind.Shape ? o.shape.shape : o.kind == ObjKind.Marker && o.marker.playerStart ? "Player start" : o.kind.ToString();
+
+        void One(SceneObject o)
+        {
+            var name = Ui.Input(o.name, v => { o.name = v; Touch("name"); });
+            name.RegisterCallback<FocusOutEvent>(_ => { if (o.name.Trim().Length == 0) o.name = KindName(o); });
+            VisualElement more = null;
+            more = Ui.IconBtn("dots", () => Popups.Commands(more,
+                ("target", "Focus camera on it", host.Frame), ("copy", "Duplicate", () => model.DuplicateSelection()), ("group", o.kind == ObjKind.Group ? "Ungroup" : "Group", () => { if (o.kind == ObjKind.Group) model.UngroupSelection(); else model.GroupSelection(); }),
+                ("save", "Save as set piece", SavePiece), ("trash", "Delete", () => model.DeleteSelection())), null, "ghost");
+            root.Add(Ui.Box("inspect-head", new Icon(EditorScreen.IconOf(o), 18), name, more));
+            var body = Ui.Scroll("inspect");
+            root.Add(body);
+
+            if (o.trigger != null) { Trigger(o, body); }
+            if (o.actor != null) Actor(o, body);
+            if (o.shape != null) Shape(o, body);
+            if (o.light != null) Light(o, body);
+            if (o.camera != null) Camera(o, body);
+            if (o.sound != null) Sound(o, body);
+            if (o.text != null)
+            {
+                body.Add(Ui.Section("Text", "text", out var s));
+                s.Add(Ui.TextRow("Words", o.text.text, v => { o.text.text = v; Touch("text"); }, true));
+                s.Add(Ui.ColorRow("Colour", o.text.color, c => { o.text.color = c; Touch("tcolor"); }));
+                s.Add(Ui.SliderRow("Size", o.text.size, 0.05f, 4, v => { o.text.size = v; Touch("tsize"); }));
+            }
+            if (o.effect != null)
+            {
+                body.Add(Ui.Section("Effect", "spark", out var s));
+                s.Add(Ui.DropRow("Effect", o.effect.effect, Opt.List(ActionCatalog.Effects), v => { o.effect.effect = v; Touch("fx"); }));
+                s.Add(Ui.ColorRow("Tint", o.effect.color, c => { o.effect.color = c; Touch("fxcolor"); }));
+                s.Add(Ui.SliderRow("Size", o.effect.size, 0.1f, 8, v => { o.effect.size = v; Touch("fxsize"); }));
+            }
+            if (o.marker != null)
+            {
+                body.Add(Ui.Section("Marker", "pin", out var s));
+                s.Add(Ui.ToggleRow("Player start", o.marker.playerStart, v => { o.marker.playerStart = v; Touch("start"); }, "The player begins at the first start marker."));
+                s.Add(Ui.ColorRow("Colour", o.marker.color, c => { o.marker.color = c; Touch("mcolor"); }));
+            }
+            Place(o, body);
+        }
+
+        void Place(SceneObject o, VisualElement body)
+        {
+            body.Add(Ui.Section("Position", "move", out var s, o.trigger != null));
+            pos = Ui.Vector(o.pos, v => { o.pos = v; Touch("pos"); }, 0.1f); s.Add(Ui.Field("Move", pos));
+            rot = Ui.Vector(o.rot, v => { o.rot = v; Touch("rot"); }, 5f); s.Add(Ui.Field("Turn", rot));
+            bool sizable = o.kind == ObjKind.Shape || o.kind == ObjKind.Group || o.kind == ObjKind.Character || o.kind == ObjKind.Trigger;
+            if (sizable) { scale = Ui.Vector(o.scale, v => { o.scale = v; Touch("scale"); }, 0.1f); s.Add(Ui.Field("Size", scale)); }
+            var parents = new List<Opt> { new Opt("", "Nothing") };
+            foreach (var x in model.scene.objects) if (!model.IsInside(x, o.id) && x.kind != ObjKind.Trigger) parents.Add(new Opt(x.id, x.name, x.kind == ObjKind.Group ? "Groups" : x.kind + "s", EditorScreen.IconOf(x)));
+            parents.Sort(1, parents.Count - 1, Comparer<Opt>.Create((a, b) => { int c = (a.group == "Groups" ? 0 : 1).CompareTo(b.group == "Groups" ? 0 : 1); if (c == 0) c = string.CompareOrdinal(a.group, b.group); return c != 0 ? c : string.CompareOrdinal(a.label, b.label); }));
+            s.Add(Ui.DropRow("Moves with", o.parent ?? "", parents, v => model.SetParent(o, v), "Attach it to another object so they move together."));
+            s.Add(Ui.ToggleRow("Starts hidden", o.hidden, v => model.Edit("hidden", () => o.hidden = v, Change.Structure), "Hidden until a trigger makes it appear."));
+        }
+
+        void Shape(SceneObject o, VisualElement body)
+        {
+            var d = o.shape; var f = d.surface;
+            body.Add(Ui.Section("Look", "cube", out var s));
+            var shapes = new List<Opt>();
+            foreach (var x in ShapeLibrary.All) shapes.Add(new Opt(x.name, x.name, x.category));
+            s.Add(Ui.DropRow("Shape", d.shape, shapes, v => { d.shape = v; Touch("shape"); }));
+            s.Add(Ui.ColorRow("Colour", f.color, c => { f.color = c; Touch("color"); }, true));
+            s.Add(Ui.DropRow("Pattern", f.pattern, Opt.List(TextureGen.Names), v => { f.pattern = v; Touch("pattern"); }));
+            s.Add(Ui.SliderRow("Pattern size", f.tiling, 0.1f, 5, v => { f.tiling = v; Touch("tiling"); }, 1));
+            s.Add(Ui.SliderRow("Shine", f.smooth, 0, 1, v => { f.smooth = v; Touch("smooth"); }, 0.25f));
+            s.Add(Ui.SliderRow("Metal", f.metallic, 0, 1, v => { f.metallic = v; Touch("metal"); }, 0));
+            s.Add(Ui.SliderRow("Glow", f.glow, 0, 5, v => { f.glow = v; Touch("glow"); }, 0));
+            body.Add(Ui.Section("Physics", "magnet", out var p, true));
+            p.Add(Ui.ToggleRow("Solid", d.solid, v => { d.solid = v; Touch("solid"); }, "Off = people walk through it."));
+            p.Add(Ui.ToggleRow("Falls and rolls", d.physics, v => { d.physics = v; Touch("physics"); }));
+            p.Add(Ui.SliderRow("Weight (kg)", d.mass, 0.1f, 100, v => { d.mass = v; Touch("mass"); }, 1));
+        }
+
+        void Actor(SceneObject o, VisualElement body)
+        {
+            var a = o.actor;
+            body.Add(Ui.Section("Character", "person", out var s));
+            var cast = new List<Opt>();
+            foreach (var c in model.story.characters) cast.Add(new Opt(c.id, c.name, null, "person"));
+            var face = Ui.Box("portrait");
+            EditorScreen.Picture(face, "person:" + a.design, model.story);
+            s.Add(Ui.Box("person-card", face, Ui.Col(Ui.Dropdown(a.design, cast, v => { a.design = v; model.Edit("design", () => { }, Change.Structure); }), Ui.Btn("Edit this character", "edit", () => host.OpenCharacter(a.design)))));
+            s.Add(Ui.DropRow("Expression", a.expression, Opt.List(ActionCatalog.Expressions), v => { a.expression = v; Touch("face"); }));
+            s.Add(Ui.DropRow("Animation", a.anim, Opt.List(PoseNames.All), v => { a.anim = v; Touch("anim"); }));
+            s.Add(Ui.DropRow("Behaviour", a.behaviour, Opt.List(ActionCatalog.Behaviours), v => { a.behaviour = v; model.Edit("behaviour", () => { }, Change.Structure); }, "What they do while the player explores."));
+            if (a.behaviour != "Patrol") return;
+            s.Add(Ui.Text("Walks between these points:", "dim"));
+            for (int i = 0; i < a.patrol.Count; i++)
+            {
+                int k = i;
+                s.Add(Ui.Box("list-row", new Icon("pin", 14), Ui.Text(model.scene.Find(a.patrol[k])?.name ?? "(missing)", "grow after-icon"), Ui.IconBtn("close", () => model.Edit("patrol", () => a.patrol.RemoveAt(k), Change.Structure), null, "tiny")));
+            }
+            s.Add(Ui.Btn("Add a point", "plus", () => host.BeginPick("a marker to walk to", x => x.kind == ObjKind.Marker, x => { model.Select(o.id); model.Edit("patrol", () => a.patrol.Add(x.id), Change.Structure); }), "wide"));
+        }
+
+        void Light(SceneObject o, VisualElement body)
+        {
+            var l = o.light;
+            body.Add(Ui.Section("Light", "bulb", out var s));
+            s.Add(Ui.ColorRow("Colour", l.color, c => { l.color = c; Touch("lcolor"); }));
+            s.Add(Ui.SliderRow("Brightness", l.intensity, 0, 20, v => { l.intensity = v; Touch("intensity"); }));
+            s.Add(Ui.SliderRow("Reach (m)", l.range, 1, 60, v => { l.range = v; Touch("range"); }));
+            s.Add(Ui.ToggleRow("Spotlight", l.spot, v => { l.spot = v; model.Edit("spot", () => { }, Change.Structure); }));
+            if (l.spot) s.Add(Ui.SliderRow("Cone", l.angle, 5, 160, v => { l.angle = v; Touch("angle"); }));
+            s.Add(Ui.SliderRow("Flicker", l.flicker, 0, 1, v => { l.flicker = v; Touch("flicker"); }, 0));
+            s.Add(Ui.ToggleRow("Casts shadows", l.shadows, v => { l.shadows = v; Touch("shadows"); }));
+        }
+
+        void Camera(SceneObject o, VisualElement body)
+        {
+            body.Add(Ui.Section("Camera shot", "camera", out var s));
+            s.Add(Ui.SliderRow("Zoom (field of view)", o.camera.fov, 15, 100, v => { o.camera.fov = v; Touch("fov"); }, 50));
+            s.Add(Ui.Box("button-grid", Ui.Btn("Look through it", "eye", () => host.LookThrough(o.id)), Ui.Btn("Set from my view", "target", () => host.AimFromView(o.id), null, "Moves this camera to where you are looking from now")));
+            s.Add(Ui.Text("Use it with the \"Camera shot\" action.", "dim wrap"));
+        }
+
+        void Sound(SceneObject o, VisualElement body)
+        {
+            var d = o.sound;
+            body.Add(Ui.Section("Sound", "sound", out var s));
+            s.Add(Ui.Field("Sound", ArgFields.SoundPicker(host, d.sound, true, v => { d.sound = v; Touch("sound"); })));
+            s.Add(Ui.SliderRow("Volume", d.volume, 0, 1, v => { d.volume = v; Touch("volume"); }));
+            s.Add(Ui.SliderRow("Heard within (m)", d.radius, 1, 80, v => { d.radius = v; Touch("radius"); }));
+            s.Add(Ui.ToggleRow("Repeats", d.loop, v => { d.loop = v; Touch("loop"); }));
+            s.Add(Ui.ToggleRow("Plays by itself", d.autoplay, v => { d.autoplay = v; Touch("autoplay"); }));
+        }
+
+        // ---- Triggers ----
+
+        public static readonly string[] WhenNames = { "Someone walks in", "Someone walks out", "Player presses E", "Scene starts", "Timer", "Conditions become true", "Only when called" };
+
+        void Trigger(SceneObject o, VisualElement body)
+        {
+            var t = o.trigger;
+            void Rebuild(string key, Action a) => model.Edit(key, a, Change.Structure);
+            body.Add(Ui.Section("When", "bolt", out var s));
+            var when = new List<Opt>();
+            for (int i = 0; i < WhenNames.Length; i++) when.Add(new Opt(((TriggerWhen)i).ToString(), WhenNames[i]));
+            s.Add(Ui.DropRow("Runs when", t.when.ToString(), when, v => Rebuild("when", () => t.when = (TriggerWhen)Enum.Parse(typeof(TriggerWhen), v))));
+            if (t.when == TriggerWhen.PlayerEnters || t.when == TriggerWhen.PlayerLeaves)
+            {
+                s.Add(Ui.DropRow("Who", t.activator.ToString(), new List<Opt> { new Opt("Player", "The player"), new Opt("AnyCharacter", "Any other character"), new Opt("SpecificCharacter", "One character") }, v => Rebuild("who", () => t.activator = (TriggerActivator)Enum.Parse(typeof(TriggerActivator), v))));
+                if (t.activator == TriggerActivator.SpecificCharacter)
+                {
+                    var people = new List<Opt>();
+                    foreach (var x in model.scene.objects) if (x.actor != null) people.Add(new Opt(x.id, x.name, null, "person"));
+                    s.Add(Ui.DropRow("Character", t.activatorId, people, v => { t.activatorId = v; Touch("whoid"); }));
+                }
+            }
+            if (t.when == TriggerWhen.Interact) s.Add(Ui.TextRow("Prompt", t.prompt, v => { t.prompt = v; Touch("prompt"); }, false, "Shown next to the E key."));
+            if (t.when == TriggerWhen.Timer) s.Add(Ui.NumberRow("After (seconds)", t.timer, v => { t.timer = v; Touch("timer"); }, 0.5f, 0.1f, 3600));
+            if (t.HasArea) s.Add(Ui.DropRow("Area shape", t.volume.ToString(), Opt.List(Enum.GetNames(typeof(VolumeShape))), v => { t.volume = (VolumeShape)Enum.Parse(typeof(VolumeShape), v); Touch("volume"); }));
+            s.Add(Ui.ToggleRow("Only once", t.once, v => Rebuild("once", () => t.once = v)));
+            if (!t.once) s.Add(Ui.NumberRow("Pause between (s)", t.cooldown, v => { t.cooldown = v; Touch("cooldown"); }, 0.5f, 0, 600));
+            s.Add(Ui.ToggleRow("On at the start", t.enabled, v => { t.enabled = v; Touch("enabled"); }, "Other triggers can switch it on later."));
+            s.Add(Ui.ColorRow("Colour in editor", t.color, c => { t.color = c; Touch("tcol"); }));
+
+            body.Add(Ui.Section("Only if", "branch", out var cond, t.conditions.Count == 0));
+            ConditionEditor.Fill(cond, t.conditions, () => t.any, v => t.any = v, model, host, o.id);
+
+            body.Add(Ui.Section("Then do this", "play", out var steps, false, Ui.Btn("Test", "play", () => host.TestTrigger(o.id), "mini", "Plays the scene and runs this trigger straight away")));
+            actions.Show(o, steps);
+        }
+
+        // ---- Scene ----
+
+        void Scene()
+        {
+            var sc = model.scene; var e = sc.env;
+            root.Add(Ui.Box("inspect-head", new Icon("sun", 18), Ui.Text(sc.name, "inspect-title after-icon")));
+            var body = Ui.Scroll("inspect");
+            root.Add(body);
+            body.Add(Ui.Section("Sky and weather", "sun", out var s));
+            s.Add(Ui.SliderRow("Time of day", e.time, 0, 24, v => { e.time = v; Touch("time"); }, 14, null, 0.25f));
+            s.Add(Ui.SliderRow("Sun direction", e.sunYaw, -180, 180, v => { e.sunYaw = v; Touch("yaw"); }));
+            s.Add(Ui.ColorRow("Sky tint", e.skyTint, c => { e.skyTint = c; Touch("sky"); }));
+            s.Add(Ui.SliderRow("Clouds", e.clouds, 0, 1, v => { e.clouds = v; Touch("clouds"); }));
+            s.Add(Ui.DropRow("Weather", e.weather, Opt.List(ActionCatalog.Weathers), v => { e.weather = v; Touch("weather"); }));
+            s.Add(Ui.SliderRow("Fog", e.fog, 0, 1, v => { e.fog = v; Touch("fog"); }, 0));
+            s.Add(Ui.ColorRow("Fog colour", e.fogColor, c => { e.fogColor = c; Touch("fogcolor"); }));
+            body.Add(Ui.Section("Ground", "map", out var g));
+            g.Add(Ui.ToggleRow("Ground", e.ground, v => { e.ground = v; Touch("ground"); }));
+            g.Add(Ui.DropRow("Pattern", e.groundPattern, Opt.List(TextureGen.Names), v => { e.groundPattern = v; Touch("gpattern"); }));
+            g.Add(Ui.ColorRow("Colour", e.groundColor, c => { e.groundColor = c; Touch("gcolor"); }));
+            g.Add(Ui.SliderRow("Size (m)", e.groundSize, 10, 400, v => { e.groundSize = v; Touch("gsize"); }));
+            body.Add(Ui.Section("Sound", "sound", out var a));
+            a.Add(Ui.Field("Music", ArgFields.MusicPicker(host, e.music, SynthAudio.Music, v => { e.music = v; Touch("music"); })));
+            a.Add(Ui.Field("Background", ArgFields.MusicPicker(host, e.ambience, SynthAudio.Ambience, v => { e.ambience = v; Touch("ambience"); })));
+            body.Add(Ui.Text("Click something in the scene to edit it, or add something from the left.", "dim wrap pad"));
+        }
+    }
+}

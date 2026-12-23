@@ -1,0 +1,155 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace StoryMaker.UI
+{
+    /// <summary>Everything on screen while a story plays. PlaySession tells it what to show.</summary>
+    public sealed class PlayHud
+    {
+        public readonly VisualElement root;
+        readonly VisualElement fade, barTop, barBottom, talk, choices, timer, timerFill, prompt, goals, bag, cross, notices, over;
+        readonly Label speaker, line, next, promptText, subtitle, title, sub;
+        string full = "";
+        List<string> options = new List<string>();
+        Action<int> onPick;
+        public int Highlight { get; private set; }
+
+        public PlayHud()
+        {
+            VisualElement Plain(string cls, params VisualElement[] kids) { var b = Ui.Box(cls, kids); b.pickingMode = PickingMode.Ignore; return b; }
+            fade = Plain("hud-fade"); barTop = Plain("hud-bar top"); barBottom = Plain("hud-bar bottom");
+            speaker = Ui.Text("", "talk-name"); line = Ui.Text("", "talk-line wrap"); line.enableRichText = true; next = Ui.Text("Space", "talk-next");
+            timerFill = Plain("talk-timer-fill"); timer = Plain("talk-timer", timerFill);
+            choices = Plain("talk-choices");
+            talk = Plain("talk", choices, Plain("talk-box", speaker, line, next, timer));
+            promptText = Ui.Text("", "prompt-text"); prompt = Plain("prompt", Plain("key", Ui.Text("E", "key-text")), promptText);
+            goals = Plain("goals"); bag = Plain("bag"); cross = Plain("cross"); notices = Plain("notices");
+            subtitle = Ui.Text("", "subtitle wrap"); title = Ui.Text("", "title-main"); sub = Ui.Text("", "title-sub");
+            over = Plain("hud-over");
+            root = Plain("screen hud", barTop, barBottom, cross, goals, bag, notices, Plain("prompt-hold", prompt), Plain("subtitle-hold", subtitle), fade, Plain("title-hold", title, sub), talk, over);
+            HideLine(); Prompt(null); Subtitle(null); Title(null, null, 0); Fade(UnityEngine.Color.clear); Bars(0); Crosshair(false);
+        }
+
+        static void Show(VisualElement e, bool on) => e.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+
+        // ---- Dialogue ----
+
+        public void ShowLine(string name, Color nameColor, string text)
+        {
+            full = (text ?? "").Replace("<noparse>", "").Replace("</noparse>", "");
+            speaker.text = name ?? ""; speaker.style.color = nameColor; Show(speaker, !string.IsNullOrEmpty(name));
+            choices.Clear(); options = new List<string>(); onPick = null;
+            Show(talk, true); Show(next, false); Show(timer, false);
+            Reveal(0);
+        }
+
+        public int LineLength => full.Length;
+
+        /// <summary>Types the line out. The rest is laid out but invisible, so words never jump to the next line.</summary>
+        public void Reveal(int letters)
+        {
+            letters = Mathf.Clamp(letters, 0, full.Length);
+            line.text = letters >= full.Length ? "<noparse>" + full + "</noparse>" : "<noparse>" + full.Substring(0, letters) + "</noparse><alpha=#00><noparse>" + full.Substring(letters) + "</noparse>";
+        }
+
+        public void ShowNext(bool on) => Show(next, on);
+
+        public void ShowChoices(List<string> list, Action<int> pick)
+        {
+            options = list; onPick = pick; Highlight = 0;
+            choices.Clear();
+            for (int i = 0; i < list.Count; i++)
+            {
+                int k = i;
+                var c = Ui.Box("talk-choice", Ui.Box("choice-num", Ui.Text((i + 1).ToString(), "choice-num-text")), Ui.Text(list[i], "talk-choice-text wrap"));
+                Ui.OnClick(c, () => Pick(k));
+                c.RegisterCallback<PointerEnterEvent>(_ => Point(k));
+                choices.Add(c);
+            }
+            Point(0);
+        }
+
+        public void Point(int i)
+        {
+            if (options.Count == 0) return;
+            Highlight = (i + options.Count) % options.Count;
+            for (int k = 0; k < choices.childCount; k++) choices[k].EnableInClassList("on", k == Highlight);
+        }
+
+        public void Pick(int i) { if (i < 0 || i >= options.Count) return; var f = onPick; onPick = null; f?.Invoke(i); }
+
+        /// <summary>1 = full, 0 = out of time, negative = no timer.</summary>
+        public void Timer(float left) { Show(timer, left >= 0); if (left >= 0) timerFill.style.width = Length.Percent(Mathf.Clamp01(left) * 100); }
+
+        public void HideLine() { Show(talk, false); choices.Clear(); options = new List<string>(); onPick = null; }
+
+        // ---- Everything else ----
+
+        public void Prompt(string text) { Show(prompt, text != null); if (text != null) promptText.text = text; }
+        public void Crosshair(bool on) => Show(cross, on);
+        public void Subtitle(string text) { Show(subtitle, !string.IsNullOrEmpty(text)); subtitle.text = text ?? ""; }
+        public void Title(string main, string second, float alpha) { title.text = main ?? ""; sub.text = second ?? ""; title.style.opacity = sub.style.opacity = alpha; Show(title, alpha > 0); Show(sub, alpha > 0 && !string.IsNullOrEmpty(second)); }
+        public void Fade(Color c) { fade.style.backgroundColor = c; Show(fade, c.a > 0.002f); }
+        public void Bars(float t) { barTop.style.height = Length.Percent(11 * t); barBottom.style.height = Length.Percent(11 * t); }
+
+        public void Objectives(List<Objective> list)
+        {
+            goals.Clear();
+            var open = list.FindAll(o => !o.done); var done = list.FindAll(o => o.done);
+            if (done.Count > 2) done.RemoveRange(0, done.Count - 2);
+            foreach (var o in open) goals.Add(Goal(o));
+            foreach (var o in done) goals.Add(Goal(o));
+            Show(goals, list.Count > 0);
+        }
+        static VisualElement Goal(Objective o) => Ui.Box("goal" + (o.done ? " done" : ""), Ui.Box("goal-box", o.done ? new Icon("check", 12) : null), Ui.Text(o.text, "goal-text wrap"));
+
+        public void Items(List<(ItemDef item, int count)> list)
+        {
+            bag.Clear();
+            foreach (var (item, count) in list)
+            {
+                var dot = Ui.Box("bag-dot"); dot.style.backgroundColor = item.color;
+                bag.Add(Ui.Box("bag-item", dot, Ui.Text(item.name + (count > 1 ? "  x" + count : ""), "bag-text")));
+            }
+            Show(bag, list.Count > 0);
+        }
+
+        public void Notice(string text)
+        {
+            while (notices.childCount > 3) notices.RemoveAt(0);
+            var n = Ui.Box("notice", Ui.Text(text, "notice-text wrap"));
+            notices.Add(n);
+            n.schedule.Execute(() => n.AddToClassList("gone")).StartingIn(2600);
+            n.schedule.Execute(() => n.RemoveFromHierarchy()).StartingIn(3000);
+        }
+
+        public bool OverlayOpen => over.childCount > 0;
+        public void CloseOverlay() { over.Clear(); over.pickingMode = PickingMode.Ignore; over.RemoveFromClassList("shade-on"); }
+
+        public void Pause(string story, List<(ItemDef item, int count)> items, float volume, Action<float> setVolume, float look, Action<float> setLook, bool testing, Action resume, Action restart, Action leave)
+        {
+            CloseOverlay();
+            over.pickingMode = PickingMode.Position; over.AddToClassList("shade-on");
+            var card = Ui.Box("pause", Ui.Text("Paused", "pause-title"), Ui.Text(story, "dim"),
+                Ui.Btn("Continue", "play", resume, "primary large"), Ui.Btn("Restart story", "loop", restart, "large"), Ui.Btn(testing ? "Back to the editor" : "Leave story", "exit", leave, "large"),
+                Ui.SliderRow("Volume", volume, 0, 1, setVolume), Ui.SliderRow("Mouse speed", look, 0.2f, 3, setLook, 1));
+            if (items.Count > 0)
+            {
+                card.Add(Ui.Text("Carrying", "sub-title"));
+                foreach (var (item, count) in items) { var dot = Ui.Box("bag-dot"); dot.style.backgroundColor = item.color; card.Add(Ui.Box("pause-item", dot, Ui.Col(Ui.Text(item.name + (count > 1 ? "  x" + count : ""), ""), item.description.Length > 0 ? Ui.Text(item.description, "dim wrap") : null))); }
+            }
+            over.Add(card);
+        }
+
+        public void Ending(string name, string text, string mood, int found, int total, bool testing, Action again, Action leave)
+        {
+            CloseOverlay();
+            over.pickingMode = PickingMode.Position;
+            over.Add(Ui.Box("ending " + mood.ToLowerInvariant(), Ui.Text(mood == "Neutral" ? "Ending" : mood + " ending", "ending-kind"), Ui.Text(name, "ending-name wrap"), Ui.Text(text, "ending-text wrap"),
+                total > 1 ? Ui.Text(found + " of " + total + " endings found", "dim ending-count") : null,
+                Ui.Box("ending-buttons", Ui.Btn("Play again", "loop", again, "primary large"), Ui.Btn(testing ? "Back to the editor" : "Main menu", "exit", leave, "large"))));
+        }
+    }
+}

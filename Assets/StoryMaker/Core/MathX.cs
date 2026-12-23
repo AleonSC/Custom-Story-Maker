@@ -17,6 +17,16 @@ namespace StoryMaker
             return qy * qx * qz;
         }
         public static Quaternion Euler(Vector3 e) => Euler(e.x, e.y, e.z);
+        /// <summary>Degrees in Unity's Z-X-Y order, each between -180 and 180.</summary>
+        public static Vector3 ToEuler(Quaternion q)
+        {
+            float sx = 2f * (q.w * q.x - q.y * q.z);
+            const float R = 180f / Mathf.PI;
+            if (Mathf.Abs(sx) > 0.9999995f)
+                return new Vector3(90f * Mathf.Sign(sx), Mathf.Atan2(2f * (q.w * q.y - q.x * q.z), 1f - 2f * (q.y * q.y + q.z * q.z)) * R, 0f);
+            return new Vector3(Mathf.Asin(sx) * R, Mathf.Atan2(2f * (q.w * q.y + q.x * q.z), 1f - 2f * (q.x * q.x + q.y * q.y)) * R, Mathf.Atan2(2f * (q.w * q.z + q.x * q.y), 1f - 2f * (q.x * q.x + q.z * q.z)) * R);
+        }
+
         public static Quaternion Inverse(Quaternion q) => new Quaternion(-q.x, -q.y, -q.z, q.w);
 
         public static float Lerp(float a, float b, float t) => a + (b - a) * t;

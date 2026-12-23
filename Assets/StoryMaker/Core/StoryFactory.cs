@@ -175,6 +175,7 @@ namespace StoryMaker
                 float a = i * 30; var p = MathX.Euler(0, a, 0) * V(0, 1.7f, 5.8f);
                 o.Add(Shape(i % 3 == 0 ? "Wall with window" : "Wall", p, V(3.2f, 3.4f, 0.25f), "#D8D0C0", "Bricks", V(0, a, 0)));
             }
+            o.Add(Shape("Cone", V(0, 4.6f, 0), V(13, 2.4f, 13), "#8C4A3A", "Shingles", default, "", "Roof"));
             var lampBase = Group("Great lamp", V(0, 0.1f, 1)); o.Add(lampBase);
             o.Add(Shape("Cylinder", V(0, 0.4f, 0), V(1.8f, 0.8f, 1.8f), "#4A4D52", "Metal", default, lampBase.id).Shiny(0.6f, 0.7f));
             var glass = Shape("Crystal", V(0, 1.6f, 0), V(1.1f, 1.7f, 1.1f), "#BFE3F0", "Plain", default, lampBase.id, "Lamp glass").Shiny(0.95f).Glow(0.05f); o.Add(glass);

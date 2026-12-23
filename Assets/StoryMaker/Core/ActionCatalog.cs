@@ -101,7 +101,7 @@ namespace StoryMaker
                 Opt("expression", "Expression", With("(keep)", Expressions)),
                 Opt("anim", "Animation", With("(talk)", PoseNames.All)),
                 Opt("focus", "Camera", "Stay", "Close-up", "Over shoulder"),
-                Num("timer", "Choice time limit (s)", 0, 0, 60).Help("0 = no limit. When time runs out the last choice is picked."));
+                Num("timer", "Time limit (s)", 0, 0, 60).Help("0 = no limit. When time runs out the last choice is picked."));
             dlg.hasChoices = true;
             l.Add(dlg);
             l.Add(D("Talk", "subtitle", "Subtitle", "Subtitle: \"{text}\"", "Shows text without stopping the player.",
@@ -136,7 +136,7 @@ namespace StoryMaker
                 A(ArgKind.Vector, "by", "Amount (x y z)", "0 1 0").When("mode", "By an amount"), A(ArgKind.Place, "to", "Place").When("mode", "To a place"),
                 Num("seconds", "Seconds", 1, 0, 60), Opt("ease", "Motion", Easings), Wait()));
             l.Add(D("Objects", "rotate", "Rotate object", "Rotate {what}", "Great for doors: rotate 90 on Y.",
-                A(ArgKind.Object, "what", "Object"), A(ArgKind.Vector, "by", "Degrees (x y z)", "0 90 0"),
+                A(ArgKind.Object, "what", "Object"), A(ArgKind.Vector, "by", "Degrees", "0 90 0"),
                 Num("seconds", "Seconds", 1, 0, 60), Opt("ease", "Motion", Easings), Wait()));
             l.Add(D("Objects", "resize", "Resize object", "Resize {what}", "",
                 A(ArgKind.Object, "what", "Object"), Num("size", "New size (x)", 1.5f, 0.05f, 10), Num("seconds", "Seconds", 1, 0, 60), Opt("ease", "Motion", Easings), Wait()));
