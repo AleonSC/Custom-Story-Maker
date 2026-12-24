@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace StoryMaker
@@ -82,6 +83,9 @@ namespace StoryMaker
                 S("Cube", V(-0.035f, y - 0.04f, z), V(0.17f, 0.034f, 0.006f), color).Ghost().Named("Mark"); S("Cube", V(0.075f, y - 0.04f, z), V(0.03f, 0.034f, 0.006f), "#E8702A").Ghost().Named("Mark"); foreach (var x in At(0.06f, 0.09f)) S("Half ring", V(x, y + 0.02f, z), V(0.05f, 0.045f, 0.012f), color, "Plain", V(0, 0, x > 0.07f ? 90 : -90)).Ghost().Named("Mark");
             }
         }
+
+        /// <summary>For <see cref="Smoking.Cigarette"/>.</summary>
+        internal static List<SceneObject> InHand() { var b = new B("Cigarette"); b.Cigarette(Vector3.zero, Vector3.right, 0.86f, true, true, 0.004f); return b.list; }
 
         static void AddSmokingParts()
         {

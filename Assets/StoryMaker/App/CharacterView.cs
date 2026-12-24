@@ -153,7 +153,7 @@ namespace StoryMaker
 
         public void Dispose()
         {
-            ClearBuilt(); ClearExtras(); ClearHeld();
+            ClearBuilt(); ClearExtras(); ClearHeld(); PutOut();
             foreach (var m in materials.Values) Object.Destroy(m);
             materials.Clear();
             Object.Destroy(lips); Object.Destroy(inside);
@@ -259,7 +259,7 @@ namespace StoryMaker
             }
             upperArm = (m.bindPos[(int)StoryMaker.Bone.ForearmR] - m.bindPos[(int)StoryMaker.Bone.UpperArmR]).magnitude;
             foreArm = (m.bindPos[(int)StoryMaker.Bone.HandR] - m.bindPos[(int)StoryMaker.Bone.ForearmR]).magnitude;
-            palm = CharacterBuilder.Palm(def); PlaceHeld(); ShowHands();
+            palm = CharacterBuilder.Palm(def); fingers = CharacterBuilder.Fingers(def); PlaceHeld(); PutOut(); ShowHands();
 
             var f = m.face;
             var holder = new GameObject("Face").transform;
@@ -364,24 +364,30 @@ namespace StoryMaker
                 // The look's own turn is its author's business; where it stood in the room isn't.
                 var middle = new GameObject("Look").transform;
                 middle.SetParent(holder, false);
-                var made = new Dictionary<string, Transform>();
-                foreach (var o in heldLook)
-                {
-                    var g = new GameObject(o.name).transform;
-                    bool top = !made.TryGetValue(o.parent ?? "", out var parent);
-                    g.SetParent(top ? middle : parent, false);
-                    bool first = o == heldLook[0];
-                    g.localPosition = first ? Vector3.zero : top ? o.pos - heldLook[0].pos : o.pos;
-                    g.localRotation = first ? Quaternion.identity : MathX.Euler(o.rot); g.localScale = o.scale;
-                    made[o.id] = g;
-                    if (o.shape == null) continue;
-                    g.gameObject.AddComponent<MeshFilter>().sharedMesh = Looks.Shape(o.shape.shape);
-                    var r = g.gameObject.AddComponent<MeshRenderer>();
-                    r.sharedMaterial = Looks.Surface(null, o.shape.surface, alpha);
-                    heldParts.Add((r, o.shape.surface));
-                }
+                PutTogether(heldLook, middle, heldParts);
             }
             PlaceHeld(); ShowHands();
+        }
+
+        void PutTogether(List<SceneObject> look, Transform home, List<(Renderer r, SurfaceDef look)> parts)
+        {
+            var made = new Dictionary<string, Transform>();
+            foreach (var o in look)
+            {
+                var g = new GameObject(o.name).transform;
+                bool top = !made.TryGetValue(o.parent ?? "", out var parent);
+                g.SetParent(top ? home : parent, false);
+                bool first = o == look[0];
+                g.localPosition = first ? Vector3.zero : top ? o.pos - look[0].pos : o.pos;
+                g.localRotation = first ? Quaternion.identity : MathX.Euler(o.rot); g.localScale = o.scale;
+                made[o.id] = g;
+                if (o.effect != null) Effects.Loop(g, o.effect.effect, o.effect.size, o.effect.color);
+                if (o.shape == null) continue;
+                g.gameObject.AddComponent<MeshFilter>().sharedMesh = Looks.Shape(o.shape.shape);
+                var r = g.gameObject.AddComponent<MeshRenderer>();
+                r.sharedMaterial = Looks.Surface(null, o.shape.surface, alpha);
+                parts.Add((r, o.shape.surface));
+            }
         }
 
         void ClearHeld()
@@ -394,7 +400,11 @@ namespace StoryMaker
             Object.Destroy(sleeve); sleeve = null;
         }
 
-        void PaintHeld() { foreach (var (r, look) in heldParts) r.sharedMaterial = Looks.Surface(r.sharedMaterial, look, alpha); }
+        void PaintHeld()
+        {
+            foreach (var (r, look) in heldParts) r.sharedMaterial = Looks.Surface(r.sharedMaterial, look, alpha);
+            foreach (var (r, look) in cigaretteParts) r.sharedMaterial = Looks.Surface(r.sharedMaterial, look, alpha);
+        }
 
         /// <summary>The weapon keeps its real size however big or small the person is.</summary>
         float HeldSize => held == null ? 1f : Mathf.Clamp(held.size, 0.05f, 10f) / (shown != null ? shown.model.scale : 1f);
@@ -526,6 +536,48 @@ namespace StoryMaker
             if (held == null) { var b = Holding.Fist(l, At(Holding.LeftFist(strike, t)), -1, upperArm, foreArm, palm, out var hand); Arm(StoryMaker.Bone.UpperArmL, b, hand, 1f); }
         }
 
+        // ---- Smoking ----
+
+        Transform cigarette; readonly List<(Renderer r, SurfaceDef look)> cigaretteParts = new List<(Renderer, SurfaceDef)>();
+        Vector3 fingers; float drawing, ember;
+
+        /// <summary>A cigarette in the hand of whoever smokes, and that hand to the lips every now and then.</summary>
+        void Smoke(float dt)
+        {
+            bool has = held == null && !bodyless && !down && (Smoking.Is(anim) || Smoking.Is(playing));
+            if (!has) { if (cigarette != null) PutOut(); return; }
+            float k = shown.model.scale;
+            if (cigarette == null)
+            {
+                cigarette = new GameObject("Cigarette").transform;
+                cigarette.SetParent(bones[(int)StoryMaker.Bone.HandR], false);
+                cigarette.localPosition = fingers; cigarette.localScale = Vector3.one / k;
+                PutTogether(Smoking.Cigarette(), cigarette, cigaretteParts);
+            }
+            string act = playing ?? anim; bool own = Smoking.Is(act) && gait == null && !ready;
+            drawing = Mathf.MoveTowards(drawing, own ? 1f : 0f, dt / 0.35f);
+            if (drawing > 0f)
+            {
+                var f = shown.model.face; var facing = Quaternion.Inverse(scaler.rotation) * HeadBone.rotation;
+                var lips = scaler.InverseTransformPoint(HeadBone.TransformPoint(new Vector3(0, f.mouthY, f.Z(0, f.mouthY) - 0.004f) * f.scale));
+                Smoking.Hand(act, time, Shoulder(StoryMaker.Bone.UpperArmR), lips, facing, (upperArm + foreArm) / 0.515f, fingers, out var wrist, out var hand, out var elbow);
+                Arm(StoryMaker.Bone.UpperArmR, ArmReach.Solve(Shoulder(StoryMaker.Bone.UpperArmR), wrist, elbow, upperArm, foreArm), hand, drawing);
+                if (own && dt > 0f && Smoking.Blows(time - dt, time)) Effects.Burst(HeadBone, scaler.TransformPoint(lips + facing * new Vector3(0, 0, 0.012f)), "Breath", 1f, new Color(1f, 1f, 1f, alpha), Smoking.BlowsFor, HeadBone.rotation * new Vector3(-0.15f, 0.06f, 1f));
+            }
+            float want = own ? Mathf.Round(Smoking.Draw(time) * 8f) / 8f : 0f;
+            if (want == ember) return;
+            ember = want;
+            foreach (var (r, look) in cigaretteParts) if (r.name == "Ember") { look.glow = 3.2f + 5f * ember; r.sharedMaterial = Looks.Surface(r.sharedMaterial, look, alpha); }
+        }
+
+        void PutOut()
+        {
+            foreach (var (r, _) in cigaretteParts) if (r != null) Object.Destroy(r.sharedMaterial);
+            cigaretteParts.Clear();
+            if (cigarette != null) Object.Destroy(cigarette.gameObject);
+            cigarette = null; drawing = ember = 0f;
+        }
+
         // ---- Doing things ----
 
         /// <param name="seconds">0 = until something else is played.</param>
@@ -599,6 +651,7 @@ namespace StoryMaker
             for (int i = 0; i < now.Length; i++) bones[i].localRotation = now[i];
             LookAround(dt, action);
             HoldUp(dt);
+            Smoke(dt);
         }
 
         void LookAround(float dt, string action)

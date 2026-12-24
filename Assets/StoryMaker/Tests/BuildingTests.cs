@@ -139,6 +139,51 @@ namespace StoryMaker.Tests
         }
 
         [Test]
+        public void NeonStreetHasRoomsTrafficAndSomeoneSmokingInTheAlley()
+        {
+            var m = new EditorModel(StoryFactory.Blank()); var sc = m.AddScene("City", "Neon street"); int cast = m.story.characters.Count;
+            Assert.AreEqual("Rain", sc.env.weather);
+            var she = sc.objects.Find(o => o.name == "Woman smoking"); Assert.IsTrue(Smoking.Is(she.actor.anim)); Assert.AreEqual("Nyx", m.story.Character(she.actor.design).name); Assert.AreEqual("", she.parent);
+            // Something keeps the rain off her, and there is a wall close behind her.
+            var boxes = sc.objects.Where(o => o.shape != null && o.shape.solid).Select(o => { var at = Xf.World(sc.objects, o); var v = ShapeLibrary.Get(o.shape.shape).Mesh.v.ConvertAll(at.Point); return (o.name, min: new Vector3(v.Min(q => q.x), v.Min(q => q.y), v.Min(q => q.z)), max: new Vector3(v.Max(q => q.x), v.Max(q => q.y), v.Max(q => q.z))); }).ToList();
+            bool In((string name, Vector3 min, Vector3 max) b, Vector3 p, float r) => p.x > b.min.x - r && p.x < b.max.x + r && p.y > b.min.y - r && p.y < b.max.y + r && p.z > b.min.z - r && p.z < b.max.z + r;
+            Assert.IsTrue(boxes.Exists(b => b.min.y > she.pos.y + 1.8f && In(b, new Vector3(she.pos.x, (b.min.y + b.max.y) / 2, she.pos.z), 0))); Assert.IsTrue(boxes.Exists(b => In(b, she.pos + new Vector3(-0.3f, 1.2f, 0), 0.05f)));
+            // From the start into every room, and into the bar from the alley.
+            foreach (var way in new[] { new[] { (0f, -6.4f), (0, 5), (-13.4f, 5.4f), (-13.4f, 9.6f), (-13.4f, 12.2f) }, new[] { (0f, 5f), (-7, 6), (-7, 13.6f) }, new[] { (0f, 5f), (5.2f, 6), (5.2f, 9) }, new[] { (0f, 5f), (0.7f, 8), (0.7f, 12.8f), (4, 12.8f) }, new[] { (0f, -6.4f), (-5, -6.4f), (-5, -10.4f) } })
+                for (int i = 0; i + 1 < way.Length; i++) for (float t = 0; t <= 1; t += 0.02f)
+                {
+                    var at = new Vector3(Mathf.Lerp(way[i].Item1, way[i + 1].Item1, t), Walk, Mathf.Lerp(way[i].Item2, way[i + 1].Item2, t));
+                    var hit = boxes.Find(b => b.max.y > Walk + 0.35f && b.min.y < Walk + 1.8f && at.x > b.min.x - 0.28f && at.x < b.max.x + 0.28f && at.z > b.min.z - 0.28f && at.z < b.max.z + 0.28f && !b.name.StartsWith("Tyre"));
+                    Assert.IsNull(hit.name, "Blocked at " + at + " by " + hit.name);
+                }
+            var cars = sc.objects.Where(o => PropMoves.Alone(o) != null && o.name.StartsWith("Car")).ToList(); Assert.AreEqual(4, cars.Count);
+            foreach (var c in cars) { var was = c.pos; var ahead = MathX.Euler(c.rot) * Vector3.forward; if (was.y < 1) Assert.Greater(ahead.x * -was.z, 0, "Drives on the right"); PropMoves.Settle(c); PropMoves.Tick(c, 0.01f); Assert.Less((c.pos - was).magnitude, 1.5f, "Starts where it stands"); PropMoves.Tick(c, 1); Assert.Greater(Vector3.Dot(c.pos - was, ahead), 8, "Drives forwards"); }
+            // Adding it again doesn't bring the same people twice.
+            m.AddScene("City 2", "Neon street"); Assert.AreEqual(cast, m.story.characters.Count);
+        }
+        const float Walk = 0.16f;
+
+        [Test]
+        public void SmokersBringTheCigaretteToTheirLips()
+        {
+            foreach (var (body, size, arms) in new[] { ("Female", 0f, 0f), ("Male", 0, 0), ("Male", 1, 1), ("Female", -1, -1) })
+            {
+                var d = body == "Male" ? CharacterCatalog.BaseMale() : CharacterCatalog.BaseFemale(); d.sliders["height"] = size; d.sliders["armLength"] = arms;
+                var m = CharacterBuilder.Build(d, 2); var f = m.face; Vector3 r = m.bindPos[(int)Bone.UpperArmR]; float upper = (m.bindPos[(int)Bone.ForearmR] - r).magnitude, lower = (m.bindPos[(int)Bone.HandR] - m.bindPos[(int)Bone.ForearmR]).magnitude;
+                var lips = m.bindPos[(int)Bone.Head] + new Vector3(0, f.mouthY, f.Z(0, f.mouthY)) * f.scale; var fingers = CharacterBuilder.Fingers(d);
+                foreach (var anim in new[] { Smoking.Standing, Smoking.Leaning }) foreach (var (t, near) in new[] { (0f, false), (3.2f, true), (7.5f, false), (3.2f + Smoking.Round, true) })
+                {
+                    Smoking.Hand(anim, t, r, lips, Quaternion.identity, (upper + lower) / 0.515f, fingers, out var wrist, out var hand, out var elbow);
+                    var b = ArmReach.Solve(r, wrist, elbow, upper, lower); float off = (b.wrist + hand * fingers - lips).magnitude;
+                    if (near) Assert.Less(off, 0.02f, anim + " " + body); else Assert.Greater(off, 0.15f, anim + " " + body);
+                    Assert.Less((b.wrist - wrist).magnitude, 0.02f, anim + " out of reach");
+                }
+            }
+            int blows = 0; for (float t = 0; t < Smoking.Round * 3; t += 0.02f) if (Smoking.Blows(t, t + 0.02f)) blows++;
+            Assert.AreEqual(3, blows);
+        }
+
+        [Test]
         public void ForestPathIsClearFromTheStartToTheCabin()
         {
             var sc = StoryFactory.NewScene("Woods", "Forest"); var way = sc.objects.Where(o => o.name == "Path").Select(o => o.pos).Where(p => p.z < 16).ToList(); Assert.Greater(way.Count, 5);

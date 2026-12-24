@@ -149,6 +149,8 @@ namespace StoryMaker
                 case "Smoke": return new List<Recipe> { new Recipe { picture = "smoke", rate = 14, burst = 8, life = 2f, lifeMax = 3.4f, speed = 0.6f, speedMax = 1.1f, size = 0.5f, sizeMax = 0.9f, radius = 0.2f, angle = 14, noise = 0.2f, colors = new[] { C("#9A9A9E"), C("#C4C4C8") }, sizes = new[] { 0.5f, 1.9f }, fadeOut = 0.45f } };
                 // A thread of smoke as from a cigarette: it rises straight, then curls and spreads.
                 case "Thin smoke": return new List<Recipe> { new Recipe { picture = "smoke", rate = 24, life = 2.4f, lifeMax = 3.6f, speed = 0.15f, speedMax = 0.19f, size = 0.02f, sizeMax = 0.03f, radius = 0.0015f, angle = 2.5f, noise = 0.045f, swirl = 2.4f, opacity = 0.4f, colors = new[] { C("#E3E6EC"), C("#C3C8D2") }, sizes = new[] { 0.35f, 1.5f, 5f }, fadeIn = 0.06f, fadeOut = 0.49f, max = 120 } };
+                // Blown out of a mouth, along the way it is turned.
+                case "Breath": return new List<Recipe> { new Recipe { picture = "smoke", rate = 44, life = 1.3f, lifeMax = 2.4f, speed = 0.55f, speedMax = 0.95f, size = 0.035f, sizeMax = 0.06f, radius = 0.004f, angle = 7, noise = 0.12f, drag = 1.5f, gravity = -0.012f, opacity = 0.26f, colors = new[] { C("#E9ECF3"), C("#C3C8D4") }, sizes = new[] { 0.5f, 2.6f, 6f }, fadeIn = 0.06f, fadeOut = 0.75f } };
                 case "Sparkles": return new List<Recipe> { new Recipe { picture = "star", additive = true, boost = 2f, rate = 26, burst = 26, life = 0.6f, lifeMax = 1.3f, speed = 0.2f, speedMax = 0.8f, size = 0.09f, sizeMax = 0.22f, radius = 0.6f, sphere = true, colors = new[] { C("#FFF3B8"), C("#FFD45E") }, sizes = new[] { 0.2f, 1f, 0f } } };
                 case "Confetti": return new List<Recipe> { new Recipe { picture = "square", rate = 60, burst = 90, life = 2.2f, lifeMax = 3.8f, speed = 4f, speedMax = 7.5f, size = 0.06f, sizeMax = 0.1f, gravity = 0.45f, radius = 0.2f, angle = 28, drag = 1.6f, noise = 0.35f, flutter = true, pick = Party, fadeIn = 0.01f, fadeOut = 0.15f, max = 700 } };
                 case "Explosion": return new List<Recipe>
@@ -200,11 +202,13 @@ namespace StoryMaker
         }
 
         /// <summary>Plays an effect, lets it die down, then removes it.</summary>
-        public static void Burst(Transform home, Vector3 at, string effect, float size, Color tint, float seconds)
+        /// <param name="way">Where it goes, if not up.</param>
+        public static void Burst(Transform home, Vector3 at, string effect, float size, Color tint, float seconds, Vector3? way = null)
         {
             var g = new GameObject(effect);
             g.transform.SetParent(home, false);
             g.transform.position = at;
+            if (way.HasValue) g.transform.rotation = Quaternion.FromToRotation(Vector3.up, way.Value);
             foreach (var r in Recipes(effect)) Make(g.transform, r, size, tint, Mathf.Max(0.05f, seconds));
             Object.Destroy(g, seconds + 7f);
         }

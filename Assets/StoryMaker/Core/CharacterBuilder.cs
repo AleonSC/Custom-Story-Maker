@@ -307,6 +307,8 @@ namespace StoryMaker
 
         /// <summary>Where something held sits in the right hand bone's space, before the character's own scale.</summary>
         public static Vector3 Palm(CharacterDef d) { var b = new CharacterBuilder(d, 1f); return V(-0.026f, -0.066f, 0.002f) * b.HandSize; }
+        /// <summary>Where a cigarette's filter sits between the first two fingers of the right hand, in the hand bone's space.</summary>
+        public static Vector3 Fingers(CharacterDef d) { var b = new CharacterBuilder(d, 1f); return V(-0.034f, -0.112f, 0.0172f) * b.HandSize; }
         float HandSize => M("handSize", 0.3f) * (female ? 0.92f : 1.02f);
 
         /// <summary>A replacement for the "Hands" part with one or both hands closed around something.</summary>

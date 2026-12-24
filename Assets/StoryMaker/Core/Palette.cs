@@ -33,6 +33,12 @@ namespace StoryMaker
                 case "People":
                     foreach (var c in story.characters) l.Add(new PaletteEntry { name = c.name, group = "Your characters", pictureKey = "person:" + c.id, build = () => One(NewPerson(c)) });
                     var cast = story.characters.FindAll(c => c.id != story.player.design); if (cast.Count == 0) cast = story.characters;
+                    foreach (var p in ReadyPeople.All)
+                    {
+                        if (story.characters.Exists(c => c.name == p.name)) continue;
+                        var who = p.name;
+                        l.Add(new PaletteEntry { name = who == "Nyx" ? "Nyx, smoking" : who, group = "Ready-made people", pictureKey = "person:" + ReadyPeople.New + who, build = () => One(ReadyPeople.Make(who, Vector3.zero, 180)) });
+                    }
                     if (cast.Count == 0) break;
                     var one = cast[cast.Count - 1];
                     foreach (var (name, weapon, fight) in new[] { ("Enemy: unarmed", "", "Attack on sight"), ("Enemy: pistol", "Pistol", "Attack on sight"), ("Enemy: rifle", "Rifle", "Attack on sight"), ("Enemy: sword", "Sword", "Attack on sight"), ("Friend: pistol", "Pistol", "Help the player"), ("Friend: sword", "Sword", "Help the player") })

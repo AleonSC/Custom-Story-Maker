@@ -296,7 +296,7 @@ namespace StoryMaker.UI
                 }
                 case "person":
                 {
-                    var c = story.Character(name);
+                    var c = story.Character(name) ?? ReadyPeople.Find(name);
                     if (c == null) break;
                     var json = StoryJson.ToJson(c);
                     Pictures.Fill(e, "person:" + json.GetHashCode() + ":" + json.Length, 128, () => Thumbnailer.Portrait(StoryJson.FromJson<CharacterDef>(json), 128));

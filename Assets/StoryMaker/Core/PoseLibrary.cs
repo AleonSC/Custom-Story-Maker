@@ -10,10 +10,10 @@ namespace StoryMaker
         {
             "Idle", "Talk", "Wave", "Nod", "Shake head", "Point", "Shrug", "Think", "Clap", "Cheer", "Laugh", "Cry", "Angry", "Scared", "Bow", "Salute",
             "Hands on hips", "Arms crossed", "Hands up", "Reach out", "Pick up", "Push", "Punch", "Dance", "Dance 2", "Jump for joy",
-            "Sit", "Sit on floor", "Kneel", "Lean", "Lie down", "Fall down", "Sleep", "Walk", "Run", "Sneak"
+            "Sit", "Sit on floor", "Kneel", "Lean", "Lie down", "Fall down", "Sleep", "Walk", "Run", "Sneak", Smoking.Standing, Smoking.Leaning
         };
         /// <summary>Animations that hold a position instead of looping back to idle.</summary>
-        public static bool IsHeld(string n) => n == "Sit" || n == "Sit on floor" || n == "Kneel" || n == "Lie down" || n == "Sleep" || n == "Fall down" || n == "Lean" || n == "Hands on hips" || n == "Arms crossed";
+        public static bool IsHeld(string n) => n == "Sit" || n == "Sit on floor" || n == "Kneel" || n == "Lie down" || n == "Sleep" || n == "Fall down" || n == "Lean" || n == Smoking.Leaning || n == "Hands on hips" || n == "Arms crossed";
         public static bool Exists(string n) => Array.IndexOf(All, n) >= 0;
         /// <summary>Played by the fighting itself, so not offered in menus.</summary>
         public static readonly string[] Fights = { "Aim", "Guard", "On guard", "Swing right", "Swing left", "Chop", "Stab", "Jab right", "Jab left", "Throw", "Reload", "Hurt" };
@@ -209,6 +209,15 @@ namespace StoryMaker
                 case "Sit on floor": p.hips.y = -0.86f; p[Bone.Spine] = E(12); p.Leg(-1, 98, 128, 38); p.Leg(1, 98, 128, 38); p.Arm(-1, 38, 14, 34); p.Arm(1, 38, 14, 34); break;
                 case "Kneel": p.hips.y = -0.44f; p.Leg(-1, 88, 92, 0, 0); p.Leg(1, 0, 92, 0, 50); p.Arm(-1, 46, 0, 40); p.Arm(1, 6, 8, 20); p[Bone.Head].x = 10; break;
                 case "Lean": p[Bone.Hips] = E(-9); p[Bone.Head] = E(10); p.Leg(-1, 6, 4, 0); p.Leg(1, 34, 52, 0, 10); p.Arm(1, 24, 6, 88, -74); p.Arm(-1, 16, 6, 86, -72); break;
+                // The right arm is put exactly where the cigarette needs it afterwards.
+                case Smoking.Standing: case Smoking.Leaning:
+                {
+                    float up = Smoking.Lift(t), draw = Smoking.Draw(t), blow = Smoking.Breathe(t);
+                    if (anim == Smoking.Leaning) { p[Bone.Hips] = E(-9); p.Leg(-1, 6, 4, 0); p.Leg(1, 34, 52, 0, 10); p.Arm(-1, 14, 2, 88, -78); p.Arm(1, 18 + 22 * up, 4, 118, -20 - 14 * up); }
+                    else { p[Bone.Hips] = E(0, 0, 3); p.hips = E(0.02f, -0.006f); p.Leg(-1, -2, 3, 4); p.Leg(1, 12, 16, 7, 2); p[Bone.Spine] = E(0, 0, -3); p.Arm(-1, 14, 2, 88, -78); p.Arm(1, 12 + 28 * up, 8, 24 + 96 * up, -10 - 24 * up); }
+                    p[Bone.Chest] = E(-1 - 3 * draw + 2 * blow, -4 * up); p[Bone.Head] = E((anim == Smoking.Leaning ? 8 : 1) + 4 * up - 11 * blow, 10 - 6 * up + 3 * Sin(t * 0.37f) * (1 - up));
+                    break;
+                }
                 case "Lie down": Lie(p); break;
                 case "Sleep": Lie(p); p[Bone.Chest].x = 1.6f * Sin(t * 1.4f); p[Bone.Head] = E(6, 28); p.Arm(1, 24, 8, 86, -56); break;
                 case "Fall down":

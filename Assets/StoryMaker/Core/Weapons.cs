@@ -143,11 +143,12 @@ namespace StoryMaker
             return i;
         }
 
-        /// <summary>Turns "@weapon:Pistol" in the steps of new objects into one of the story's own items.</summary>
+        /// <summary>Turns "@weapon:Pistol" in the steps of new objects into one of the story's own items, and "@person:Nyx" into one of its characters.</summary>
         public static void Resolve(Story story, IEnumerable<SceneObject> objects)
         {
             foreach (var o in objects)
             {
+                ReadyPeople.Resolve(story, o);
                 if (o.actor != null && o.actor.weapon.StartsWith(NewItem)) o.actor.weapon = ItemFor(story, o.actor.weapon.Substring(NewItem.Length)).id;
                 if (o.trigger == null) continue;
                 ActionCatalog.Walk(o.trigger.actions, a =>

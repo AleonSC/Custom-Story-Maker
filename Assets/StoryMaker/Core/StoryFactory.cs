@@ -35,9 +35,9 @@ namespace StoryMaker
             if (p == null) return sc;
             p.mood(sc.env);
             sc.objects[0].pos = p.start; sc.objects[0].rot = V(0, p.yaw, 0);
-            // Furniture, doors and the roof stand on their own so each can be clicked and moved. Walls, floor and lights stay together.
+            // Furniture, doors, people and the roof stand on their own so each can be clicked and moved. Walls, floor and lights stay together.
             var shell = SetPieces.AddTo(sc.objects, place, Vector3.zero, 0, 1, "Building");
-            foreach (var o in sc.objects) if (o.kind == ObjKind.Group && o.parent == shell.id) o.parent = "";
+            foreach (var o in sc.objects) if ((o.kind == ObjKind.Group || o.kind == ObjKind.Character) && o.parent == shell.id) o.parent = "";
             // The shell goes last, so the object list opens with the things worth moving.
             var walls = sc.objects.FindAll(o => o == shell || o.parent == shell.id);
             sc.objects.RemoveAll(walls.Contains); sc.objects.AddRange(walls);
