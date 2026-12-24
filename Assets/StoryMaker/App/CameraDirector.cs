@@ -22,7 +22,12 @@ namespace StoryMaker
         Person speaker, listener; string framing; float release = -1f; Shot talkShot; Mode before;
         float shake, shakeTime, shakeLength = 1f;
         public float Bars { get; private set; }
-        bool wantBars;
+        /// <summary>Taking aim: closer in, with this field of view. 0 = not aiming.</summary>
+        public float aimFov;
+        float zoom, zoomFov = 40f, kick;
+        public Quaternion Looking => Quaternion.Euler(pitch, yaw, 0);
+        public Vector3 Position => now.pos;
+        bool wantBars; float shoulder;
         /// <summary>Set by a cutscene, which decides about the bars for every shot inside it.</summary>
         public bool? cutsceneBars;
 
@@ -40,7 +45,7 @@ namespace StoryMaker
         /// <summary>Jumps straight behind the player, for scene starts and teleports.</summary>
         public void Snap(float facing)
         {
-            yaw = facing; pitch = 12f; reach = distance;
+            yaw = facing; pitch = 12f; reach = distance; zoom = kick = 0f;
             mode = Mode.Player; blend = 1f; release = -1f; wantBars = false; placed = null; cutsceneBars = null;
         }
 
@@ -78,6 +83,8 @@ namespace StoryMaker
         /// <summary>The line is over. Waits a moment in case another one follows, so the camera doesn't bounce.</summary>
         public void TalkOver() { if (mode == Mode.Talk) release = 0.25f; }
 
+        public void Kick(float degrees) { pitch = Mathf.Max(-80f, pitch - degrees); kick += degrees; }
+
         /// <summary>Hands the camera to the author, to fly or to follow what they steer.</summary>
         public void Film(Recorder by) { film = by; session.player.person.view.ShadowOnly(false); }
 
@@ -96,12 +103,16 @@ namespace StoryMaker
             }
             if (canLook && mode == Mode.Player)
             {
-                var d = Keys.Look(dt) * sensitivity;
+                var d = Keys.Look(dt) * (sensitivity * Mathf.Lerp(1f, zoomFov / PlayerFov, zoom));
                 yaw = Mathf.Repeat(yaw + d.x, 360f);
                 pitch = Mathf.Clamp(pitch - d.y, session.player.firstPerson ? -80f : -35f, session.player.firstPerson ? 80f : 70f);
                 distance = Mathf.Clamp(distance - Keys.Scroll * 0.5f, 1.4f, 7f);
             }
             session.player.yaw = yaw;
+            if (aimFov > 0f) zoomFov = aimFov;
+            zoom = Mathf.MoveTowards(zoom, aimFov > 0f && mode == Mode.Player ? 1f : 0f, dt / 0.16f);
+            // The view jumps up a little with each shot and comes most of the way back.
+            if (kick > 0.001f) { float back = kick * (1f - Mathf.Exp(-9f * dt)); kick -= back; pitch = Mathf.Min(80f, pitch + back * 0.8f); }
             if (release > 0f && (release -= dt) <= 0f && mode == Mode.Talk) Begin(before == Mode.Placed && placed != null ? Mode.Placed : Mode.Player, 0.6f);
             if (mode == Mode.Placed && placed == null) Begin(Mode.Player, 0.5f);
 
@@ -132,15 +143,16 @@ namespace StoryMaker
             float h = p.view.Height;
             var look = Quaternion.Euler(pitch, yaw, 0);
             if (session.player.firstPerson)
-                return new Shot { pos = t.position + Vector3.up * (p.view.Visible ? Mathf.Lerp(h * 0.93f, p.Eyes.y - t.position.y, 0.6f) : h * 0.93f) + Quaternion.Euler(0, t.eulerAngles.y, 0) * Vector3.forward * 0.08f, rot = look, fov = 68f };
-            var head = t.position + Vector3.up * (h * 0.88f);
-            var aim = head + Quaternion.Euler(0, yaw, 0) * Vector3.right * (0.28f * h / 1.7f);
+                return new Shot { pos = t.position + Vector3.up * (p.view.Visible ? Mathf.Lerp(h * 0.93f, p.Eyes.y - t.position.y, 0.6f) : h * 0.93f) + Quaternion.Euler(0, t.eulerAngles.y, 0) * Vector3.forward * 0.08f, rot = look, fov = Mathf.Lerp(68f, zoomFov, zoom) };
+            shoulder = Mathf.MoveTowards(shoulder, p.view.Armed && p.view.ready ? 1f : 0f, dt * 4f);
+            var head = t.position + Vector3.up * (p.down ? h * 0.45f : h * 0.88f);
+            var aim = head + Quaternion.Euler(0, yaw, 0) * Vector3.right * (Mathf.Lerp(0.28f, 0.42f, Mathf.Max(zoom, shoulder)) * h / 1.7f);
             if (Physics.Linecast(head, aim, Looks.SolidMask, QueryTriggerInteraction.Ignore)) aim = head;
-            float want = distance * h / 1.7f;
+            float want = Mathf.Lerp(distance, Mathf.Min(distance, 1.7f), zoom) * h / 1.7f;
             // Pull in quickly when something is in the way, ease back out slowly.
             if (Physics.SphereCast(aim, 0.17f, look * Vector3.back, out var hit, want, Looks.SolidMask, QueryTriggerInteraction.Ignore)) want = Mathf.Max(0.25f, hit.distance);
             reach = want < reach ? want : Mathf.MoveTowards(reach, want, 5f * dt);
-            return new Shot { pos = aim + look * Vector3.back * reach, rot = look, fov = PlayerFov };
+            return new Shot { pos = aim + look * Vector3.back * reach, rot = look, fov = Mathf.Lerp(PlayerFov, zoomFov, zoom) };
         }
 
         Shot Placed()

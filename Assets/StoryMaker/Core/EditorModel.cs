@@ -185,6 +185,7 @@ namespace StoryMaker
             Edit("add", () =>
             {
                 root.name = FreeName(root.name);
+                Weapons.Resolve(story, objects);
                 scene.objects.AddRange(objects);
                 selection.Clear(); selection.Add(root.id);
             }, Change.Structure);
@@ -362,7 +363,7 @@ namespace StoryMaker
         public StoryScene AddScene(string name, string place = null)
         {
             var s = StoryFactory.NewScene(name, place);
-            Edit("add scene", () => { story.scenes.Add(s); scene = s; selection.Clear(); }, Change.Reload);
+            Edit("add scene", () => { Weapons.Resolve(story, s.objects); story.scenes.Add(s); scene = s; selection.Clear(); }, Change.Reload);
             return s;
         }
 

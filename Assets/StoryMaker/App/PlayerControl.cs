@@ -11,6 +11,8 @@ namespace StoryMaker
         public readonly CharacterController body;
         public bool firstPerson;
         public float yaw;                                // which way "forward" is, set by the camera
+        public bool facing;                              // keeps facing that way while walking, for aiming
+        public bool slow;                                // taking aim
 
         readonly PlaySession session;
         Vector3 speed; float fall, airTime;
@@ -65,8 +67,8 @@ namespace StoryMaker
 
             var def = session.story.player;
             var stick = frozen ? Vector2.zero : Keys.Move;
-            bool run = def.canRun && Keys.Run && stick.sqrMagnitude > 0.2f;
-            var want = Quaternion.Euler(0, yaw, 0) * new Vector3(stick.x, 0, stick.y) * (run ? def.runSpeed : def.walkSpeed);
+            bool run = def.canRun && !slow && Keys.Run && stick.sqrMagnitude > 0.2f;
+            var want = Quaternion.Euler(0, yaw, 0) * new Vector3(stick.x, 0, stick.y) * (run ? def.runSpeed : def.walkSpeed * (slow ? 0.7f : 1f));
             speed = Vector3.MoveTowards(speed, want, (body.isGrounded ? 22f : 8f) * dt);
 
             if (body.isGrounded) { airTime = 0f; if (fall < 0f) fall = -2f; } else airTime += dt;
@@ -77,14 +79,18 @@ namespace StoryMaker
 
             // Face the way we are going, or where we are looking in first person.
             float flat = Navigator.Flat(speed);
-            if (firstPerson && !frozen) t.rotation = Quaternion.Euler(0, yaw, 0);
+            view.stride = 0f;
+            if (person.down) { }
+            else if (firstPerson && !frozen) t.rotation = Quaternion.Euler(0, yaw, 0);
+            else if (facing && !frozen) t.rotation = Quaternion.Euler(0, Mathf.MoveTowardsAngle(t.eulerAngles.y, yaw, 900f * dt), 0);
             else if (flat > 0.2f) t.rotation = Quaternion.Euler(0, Mathf.MoveTowardsAngle(t.eulerAngles.y, Mathf.Atan2(speed.x, speed.z) * Mathf.Rad2Deg, 620f * dt), 0);
             else person.Tick(dt);
 
+            if (flat > 0.25f && (firstPerson || facing) && !frozen) view.stride = Mathf.DeltaAngle(t.eulerAngles.y, Mathf.Atan2(speed.x, speed.z) * Mathf.Rad2Deg);
             bool falling = airTime > 0.25f;
             view.gait = falling ? "Fall" : flat > 0.25f ? (flat > (def.walkSpeed + def.runSpeed) * 0.5f && flat > 3f ? "Run" : "Walk") : null;
             view.groundSpeed = flat;
-            if (view.gait != null && view.Playing == null && PoseNames.IsHeld(view.anim)) view.anim = "Idle";     // stand up when walking away
+            if (view.gait != null && view.Playing == null && !person.down && PoseNames.IsHeld(view.anim)) view.anim = "Idle";     // stand up when walking away
 
             if (body.isGrounded && !falling) { if (Time.frameCount % 20 == 0) safe = t.position; }
             if (t.position.y < -30f) { Put(safe + Vector3.up * 0.2f, t.rotation); session.Notify("You fell out of the world, so you were put back."); }

@@ -18,7 +18,12 @@ namespace StoryMaker
             public bool testing;
             public FilmJob film;                        // the author is here to record a camera or a prop
             public Action leave, restart;
+            public Action<Checkpoint> retry;
+            public Checkpoint from;                     // carry on from here
         }
+
+        /// <summary>A moment to come back to after being defeated.</summary>
+        public sealed class Checkpoint { public string story, sceneId; public StorySave save; public Dictionary<string, PropMoves.Run> moves; public Vector3 at; public float yaw; public bool firstPerson, begun; }
 
         public readonly Story story;
         public readonly World world;
@@ -26,6 +31,7 @@ namespace StoryMaker
         public readonly StoryRunner runner;
         public readonly PlayerControl player;
         public readonly CameraDirector camera;
+        public readonly Combat combat;
         public Navigator nav { get; private set; }
         public bool Paused { get; private set; }
 
@@ -46,16 +52,24 @@ namespace StoryMaker
         public PlaySession(Story original, Camera cam, Options options)
         {
             this.options = options; this.original = original;
-            story = StoryJson.Clone(original);
-            foreach (var s in story.scenes) foreach (var o in s.objects) PropMoves.Settle(o);
+            var from = options.from;
+            story = from != null ? StoryJson.FromJson<Story>(from.story) : StoryJson.Clone(original);
+            if (from != null) PropMoves.Restore(story, from.moves); else foreach (var s in story.scenes) foreach (var o in s.objects) PropMoves.Settle(o);
             world = new World(false, true);
             camera = new CameraDirector(this, cam) { sensitivity = PlayerPrefs.GetFloat("look", 1f) };
-            var scene = story.Scene(options.sceneId) ?? story.StartScene;
+            var scene = story.Scene(from != null ? from.sceneId : options.sceneId) ?? story.StartScene;
             world.Load(story, scene);
-            player = new PlayerControl(this, story.Character(story.player.design) ?? (story.characters.Count > 0 ? story.characters[0] : CharacterCatalog.BaseMale("Player"))) { firstPerson = story.player.firstPerson };
+            player = new PlayerControl(this, story.Character(story.player.design) ?? (story.characters.Count > 0 ? story.characters[0] : CharacterCatalog.BaseMale("Player"))) { firstPerson = from != null ? from.firstPerson : story.player.firstPerson };
             runner = new StoryRunner(story, this);
-            Arrive(scene, options.at, options.yaw);
-            if (options.trigger != null) runner.ForceRun(options.trigger);
+            combat = new Combat(this);
+            if (from != null)
+            {
+                runner.Restore(from.save);
+                var life = runner.Life(ActionCatalog.Player); life.health = life.max; life.down = false;
+                Arrive(scene, from.at, from.yaw, from.begun);
+            }
+            else Arrive(scene, options.at, options.yaw);
+            if (options.trigger != null && from == null) runner.ForceRun(options.trigger);
             hud.Objectives(runner.objectives); hud.Items(Bag());
             Time.timeScale = 1f;
             if (Still) { fade = Color.clear; Film(world.Get(options.film.target), false); }
@@ -66,7 +80,7 @@ namespace StoryMaker
         public void Dispose()
         {
             foreach (var j in jobs) j.Cancel();
-            jobs.Clear();
+            jobs.Clear(); combat.Clear();
             nav?.Dispose(); player.Dispose(); world.Dispose();
             AudioBank.StopSounds(); AudioBank.Quiet(0.6f);
             Time.timeScale = 1f; AudioListener.pause = false;
@@ -75,12 +89,14 @@ namespace StoryMaker
 
         // ---- Scenes ----
 
-        void Arrive(StoryScene scene, Vector3? at, float yaw)
+        void Arrive(StoryScene scene, Vector3? at, float yaw, bool resumed = false)
         {
             foreach (var j in jobs) j.Cancel();
-            jobs.Clear(); people.Clear(); inside.Clear(); usable = null;
+            jobs.Clear(); people.Clear(); inside.Clear(); usable = null; combat.Clear();
             cutscene = null; skipping = false; hud.Watching(film != null);
-            people[ActionCatalog.Player] = player.person;
+            if (runner.PlayerDown) runner.Revive(ActionCatalog.Player, 1f);            // a new place is a new start
+            player.person.down = player.person.view.down = false; if (player.person.view.anim == "Fall down") player.person.view.anim = "Idle";
+            people[ActionCatalog.Player] = player.person; combat.Meet(player.person);
             nav?.Dispose(); nav = new Navigator(world);
             foreach (var v in world.All) Meet(v);
 
@@ -92,12 +108,19 @@ namespace StoryMaker
             player.Put(pos, Quaternion.Euler(0, yaw, 0));
             player.person.view.gait = null;
             camera.Snap(yaw); camera.Prime();
-            runner.EnterScene(scene);
+            saved = Remember(resumed);
+            runner.EnterScene(scene, resumed);
         }
+
+        Checkpoint saved;
+        Checkpoint Remember(bool begun) => story.player.onDefeat != "Try again" ? null : new Checkpoint
+        {
+            story = StoryJson.ToJson(story), save = runner.Save(), moves = PropMoves.Save(story), sceneId = scene.id, at = player.go.transform.position, yaw = player.go.transform.eulerAngles.y, firstPerson = player.firstPerson, begun = begun
+        };
 
         void Meet(ObjectView v)
         {
-            if (v.person != null && v.data.actor != null) people[v.data.id] = new Person(this, v.data.id, v.t, v.person, v);
+            if (v.person != null && v.data.actor != null) { var p = people[v.data.id] = new Person(this, v.data.id, v.t, v.person, v); combat.Meet(p); }
         }
 
         void IStoryHost.ChangeScene(string sceneId, string how)
@@ -134,7 +157,7 @@ namespace StoryMaker
         public void Tick(float delta)
         {
             if (film != null) { if (Filming()) return; }
-            else if (Keys.Pause && !ended) SetPause(!Paused);
+            else if (Keys.Pause && !ended && !fallen) SetPause(!Paused);
             Mouse();
             if (Paused) return;
             if (!skipping) { Advance(Mathf.Min(delta, 0.1f)); return; }
@@ -157,6 +180,7 @@ namespace StoryMaker
             Travel();
             player.Tick(dt, runner.PlayerFrozen || Moving || ended || !camera.OnPlayer);
             foreach (var p in new List<Person>(people.Values)) if (!p.IsPlayer) p.Tick(dt);
+            if (!Moving && !ended && !Still) combat.Tick(dt, !runner.PlayerFrozen && camera.OnPlayer && !camera.Blending && player.person.directed == 0 && !player.person.Walking);
             player.person.view.Tick(dt);
             if (!Moving && !ended && !Still) { Areas(); runner.Tick(dt); }
             for (int i = 0; i < jobs.Count; i++) Run(jobs[i]);
@@ -216,7 +240,9 @@ namespace StoryMaker
             }
             camera.Tick(d, !Paused && !ended && !runner.DialogueOpen && !Moving && !runner.controlsLocked && !runner.InCutscene);
             hud.Bars(camera.Bars); hud.Fade(skipping ? Color.black : fade);
-            hud.Crosshair(player.firstPerson && camera.OnPlayer && !runner.DialogueOpen && !ended);
+            bool playing = camera.OnPlayer && !runner.DialogueOpen && !ended && !Moving && !fallen;
+            if (player.firstPerson && playing && !camera.Blending) player.person.view.InView(Camera.main.transform, 1f);
+            Health(playing && !runner.InCutscene);
             world.Tick(d, camera.OnPlayer ? player.go.transform.position : Camera.main != null ? Camera.main.transform.position : Vector3.zero);
         }
 
@@ -228,7 +254,7 @@ namespace StoryMaker
 
         void Mouse()
         {
-            bool free = Paused || ended || picking || hud.OverlayOpen || film != null && film.phase == Recorder.Phase.Review;
+            bool free = Paused || ended || fallen || picking || hud.OverlayOpen || film != null && film.phase == Recorder.Phase.Review;
             var want = free ? CursorLockMode.None : CursorLockMode.Locked;
             if (Cursor.lockState != want) Cursor.lockState = want;
             if (Cursor.visible != free) Cursor.visible = free;
@@ -255,6 +281,7 @@ namespace StoryMaker
             cutscene = null; skipping = false; hud.Watching(film != null);
         }
 
+        public bool Skipping => skipping;
         void Skip() { SetPause(false); AudioBank.StopSounds(); skipping = true; skipped = 0f; }
 
         // ---- Recording a camera or a prop ----
@@ -312,7 +339,7 @@ namespace StoryMaker
             for (int i = 0; i < world.All.Count; i++)
             {
                 var v = world.All[i]; var d = v.data.trigger;
-                if (d == null || !d.HasArea) continue;
+                if (d == null || !d.HasArea || d.when == TriggerWhen.AreaHit) continue;
                 if (d.when == TriggerWhen.Interact)
                 {
                     if (!v.go.activeInHierarchy || !player.person.Present || !Touches(v, player.person) || !runner.CanInteract(v.data.id)) continue;
@@ -331,6 +358,7 @@ namespace StoryMaker
                         // If it can't run yet (a condition isn't met), keep trying for as long as they stay inside.
                         if (d.when == TriggerWhen.PlayerLeaves || runner.AreaEntered(v.data.id, p.id) || d.conditions.Exists(c => c.kind == CondKind.Chance)) inside.Add(key);
                     }
+                    else if (now && d.again && d.when == TriggerWhen.PlayerEnters) runner.AreaEntered(v.data.id, p.id);     // its cooldown sets the pace
                     else if (was && !now) { inside.Remove(key); if (d.when == TriggerWhen.PlayerLeaves) runner.AreaLeft(v.data.id, p.id); }
                 }
             }
@@ -371,7 +399,8 @@ namespace StoryMaker
             {
                 speaking = who; who.talking = true;
                 if (r.expression != "(keep)" && r.expression != "") who.view.expression = r.expression;
-                if (r.anim == "(talk)") { if (!PoseNames.IsHeld(who.view.anim)) who.view.Play("Talk", 600f); }
+                if (who.down) { }
+                else if (r.anim == "(talk)") { if (!PoseNames.IsHeld(who.view.anim)) who.view.Play("Talk", 600f); }
                 else if (r.anim != "") who.view.Play(r.anim, 600f);
                 if (other != null && other != who)
                 {
@@ -457,6 +486,35 @@ namespace StoryMaker
             foreach (var p in people.Values) { p.talking = false; p.view.lookAt = null; }
         }
 
+        // ---- Health on screen ----
+
+        float hurtFlash;
+
+        /// <summary>From 0 to 1, for anyone but the player.</summary>
+        public float Skill(Person p) => p.obj != null ? Mathf.Clamp01(p.obj.data.actor.skill) : 0.8f;
+
+        void Health(bool playing)
+        {
+            var me = combat.Of(ActionCatalog.Player); var life = runner.Life(ActionCatalog.Player); var bars = story.player.healthBar;
+            hurtFlash = Mathf.Max(0f, hurtFlash - dt * 1.6f);
+            hud.Hurt(Mathf.Max(hurtFlash * 0.7f, life.down ? 0.5f : life.health < life.max * 0.25f ? 0.22f + 0.08f * Mathf.Sin(Time.time * 4f) : 0f));
+            hud.Life(playing && (bars == "Always" || bars == "When it matters" && (life.health < life.max - 0.01f || me.hurt < 6f)), life.health, life.max);
+            var held = runner.Holding(ActionCatalog.Player);
+            hud.Weapon(playing ? held : null, combat.Left(me), combat.Spare(me), me.reloading > 0f);
+            hud.Crosshair(playing && !runner.PlayerDown && (combat.showCross || player.firstPerson), combat.onTarget, combat.hitMark, held != null && me.Ranged);
+            var boss = combat.boss != null ? runner.Life(combat.boss) : null; var who = combat.boss != null ? combat.Of(combat.boss) : null;
+            hud.Boss(boss != null && who != null && !ended && (!who.p.down || who.hurt < 2f) ? string.IsNullOrEmpty(combat.bossName) ? who.p.Name : combat.bossName : null, boss != null ? boss.health / boss.max : 0f);
+
+            var cam = Camera.main; var show = new List<(string, Vector2, float)>();
+            if (cam != null && playing && bars != "Never") foreach (var f in combat.Everyone)
+            {
+                if (f.p.IsPlayer || f.p.down || !f.p.Present || f.hurt > 6f || f.Id == combat.boss) continue;
+                var at = f.p.t.position + Vector3.up * (f.p.view.Height + 0.22f); var on = cam.WorldToScreenPoint(at);
+                if (on.z > 0.3f && on.z < 30f) { var v = runner.Life(f.Id); show.Add((f.Id, Panel.FromWorld(at, cam), v.health / v.max)); }
+            }
+            hud.Bars(show);
+        }
+
         // ---- Finding things ----
 
         public Person Find(string id, FlowContext c)
@@ -507,6 +565,29 @@ namespace StoryMaker
         void IStoryHost.ObjectivesChanged() => hud.Objectives(runner.objectives);
         void IStoryHost.ItemsChanged() => hud.Items(Bag());
         public void Problem(string message, Exception e) { Debug.LogException(e); if (options.testing) hud.Notice(message); }
+
+        void IStoryHost.HealthChanged(string who, float change, string by) { if (who == ActionCatalog.Player && change < 0f) hurtFlash = Mathf.Min(1f, hurtFlash + 0.35f - change / 80f); combat.HealthChanged(who, change, by); }
+        void IStoryHost.WeaponChanged(string who) => combat?.WeaponChanged(who);
+
+        void IStoryHost.Defeated(string who, string by, List<Flow> next)
+        {
+            combat.Defeated(who);
+            if (who == ActionCatalog.Player) { var f = new Flow(Fallen(next, saved)); jobs.Add(f); }
+        }
+
+        bool fallen;
+
+        /// <summary>The player has no health left. Whatever that set off comes first, and may change things.</summary>
+        IEnumerator Fallen(List<Flow> next, Checkpoint back)
+        {
+            yield return 1.6f;
+            while (next.Exists(f => !f.Done)) yield return null;
+            if (story.player.onDefeat != "Try again" || !runner.PlayerDown || ended || back == null) yield break;
+            if (film != null) { filmedOut = true; yield break; }
+            fallen = true; skipping = false;
+            hud.HideLine(); hud.Prompt(null);
+            hud.Defeated(options.testing, options.film != null ? options.restart : () => options.retry(back), options.leave);
+        }
 
         void IStoryHost.ShowEnding(string name, string text, string mood)
         {
@@ -607,6 +688,29 @@ namespace StoryMaker
                     if (p.IsPlayer) story.player.design = d.id; else p.obj.data.actor.design = d.id;
                     break;
                 }
+
+                // ---- Fighting ----
+                case "attack":
+                {
+                    Person p = Find(a.Str("who"), c), to = Find(a.Str("target"), c); if (p == null || to == null) { Missing(a, "character"); break; }
+                    yield return combat.Order(p, to, a.Str("until") == "After one attack", () => dt);
+                    break;
+                }
+                case "attitude": { var p = Find(a.Str("who"), c); if (p == null || p.IsPlayer) Missing(a, "character"); else combat.ChangeAttitude(p, a.Str("fight")); break; }
+                case "blast":
+                {
+                    var p = Find(a.Str("at"), c); var v = Thing(a.Str("at"), c);
+                    if (p == null && v == null) { Missing(a, "place"); break; }
+                    combat.Blast(p != null ? p.t.position + Vector3.up * 0.4f : v.Centre, a.Num("damage"), a.Num("radius"), 6f, c.activator, a.Bool("player"), c.triggerId);
+                    break;
+                }
+                case "boss_bar":
+                {
+                    var p = Find(a.Str("who"), c); if (p == null) { Missing(a, "character"); break; }
+                    if (a.Str("state") == "Shown") { combat.boss = p.id; combat.bossName = runner.Fill(a.Str("name")); } else if (combat.boss == p.id) combat.boss = null;
+                    break;
+                }
+                case "checkpoint": saved = Remember(true); if (saved != null) Notify("Checkpoint"); break;
 
                 case "show": yield return Appear(a, c); break;
                 case "hide": yield return Vanish(a, c); break;
@@ -807,6 +911,10 @@ namespace StoryMaker
             Effects.Burst(world.root, v.Centre, "Smoke", size, Color.white, 0.2f);
         }
 
+        /// <summary>For the fight: takes someone away, or brings them back.</summary>
+        public void Remove(ObjectView v, string style) { v.data.hidden = true; jobs.Add(new Flow(Gone(v, style))); }
+        public void Show(ObjectView v) => jobs.Add(new Flow(Reveal(v, "Fade in")));
+
         IEnumerator Vanish(StoryAction a, FlowContext c)
         {
             // Left empty, it hides whatever this trigger is attached to.
@@ -816,8 +924,13 @@ namespace StoryMaker
             if (v == null) { Missing(a, "object"); yield break; }
             if (v.data.hidden) yield break;
             v.data.hidden = true;                                  // conditions see it as gone straight away
+            yield return Gone(v, a.Str("style"));
+        }
+
+        IEnumerator Gone(ObjectView v, string style)
+        {
             var tree = world.Tree(v);
-            switch (a.Str("style"))
+            switch (style)
             {
                 case "Pop out": yield return Over(0.25f, k => { v.pop = Mathf.Max(0.001f, 1f - k * k); v.Place(); }); break;
                 case "Fade out": yield return Over(0.8f, k => world.Fade(tree, 1f - k)); break;

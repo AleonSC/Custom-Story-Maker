@@ -27,6 +27,18 @@ namespace StoryMaker
             return new Vector3(Mathf.Asin(sx) * R, Mathf.Atan2(2f * (q.w * q.y + q.x * q.z), 1f - 2f * (q.x * q.x + q.y * q.y)) * R, Mathf.Atan2(2f * (q.w * q.z + q.x * q.y), 1f - 2f * (q.x * q.x + q.z * q.z)) * R);
         }
 
+        /// <summary>The rotation that turns the X, Y and Z axes into these three, which have to be at right angles.</summary>
+        public static Quaternion Axes(Vector3 x, Vector3 y, Vector3 z)
+        {
+            float trace = x.x + y.y + z.z;
+            Quaternion q;
+            if (trace > 0f) { float s = Mathf.Sqrt(trace + 1f) * 2f; q = new Quaternion((y.z - z.y) / s, (z.x - x.z) / s, (x.y - y.x) / s, s / 4f); }
+            else if (x.x > y.y && x.x > z.z) { float s = Mathf.Sqrt(1f + x.x - y.y - z.z) * 2f; q = new Quaternion(s / 4f, (x.y + y.x) / s, (z.x + x.z) / s, (y.z - z.y) / s); }
+            else if (y.y > z.z) { float s = Mathf.Sqrt(1f + y.y - x.x - z.z) * 2f; q = new Quaternion((x.y + y.x) / s, s / 4f, (y.z + z.y) / s, (z.x - x.z) / s); }
+            else { float s = Mathf.Sqrt(1f + z.z - x.x - y.y) * 2f; q = new Quaternion((z.x + x.z) / s, (y.z + z.y) / s, s / 4f, (x.y - y.x) / s); }
+            return q;
+        }
+
         public static Quaternion Inverse(Quaternion q) => new Quaternion(-q.x, -q.y, -q.z, q.w);
 
         public static float Lerp(float a, float b, float t) => a + (b - a) * t;

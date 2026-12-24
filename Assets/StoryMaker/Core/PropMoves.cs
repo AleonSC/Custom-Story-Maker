@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace StoryMaker
@@ -18,6 +19,8 @@ namespace StoryMaker
             internal Vector3 leftPos, leftRot;                                // where a path last put it
             internal PathDef path; internal string mode;                      // null until something has been asked of it
             internal float time, speed; internal bool back; internal int order;
+            internal bool still;                                              // saved while nothing else had moved it since
+            internal Run Copy() => (Run)MemberwiseClone();
         }
 
         // ---- Orders ----
@@ -53,6 +56,35 @@ namespace StoryMaker
             if (o.paths == null) return;
             if (o.run == null) Settle(o);
             o.run.mode = Stop; o.run.order++;
+        }
+
+        // ---- Checkpoints ----
+
+        /// <summary>What everything is doing right now. The story alone only says where things have got to, not where their paths began.</summary>
+        public static Dictionary<string, Run> Save(Story story)
+        {
+            var all = new Dictionary<string, Run>();
+            foreach (var s in story.scenes)
+                foreach (var o in s.objects)
+                {
+                    if (o.paths == null || o.run == null) continue;
+                    var r = all[o.id] = o.run.Copy(); r.still = o.pos == r.leftPos && o.rot == r.leftRot;
+                }
+            return all;
+        }
+
+        /// <summary>Lets a story loaded again carry on from there.</summary>
+        public static void Restore(Story story, Dictionary<string, Run> saved)
+        {
+            foreach (var s in story.scenes)
+                foreach (var o in s.objects)
+                {
+                    if (o.paths == null) continue;
+                    if (!saved.TryGetValue(o.id, out var was)) { Settle(o); continue; }
+                    var r = o.run = was.Copy();
+                    if (r.still) { r.leftPos = o.pos; r.leftRot = o.rot; }          // saving rounds a little
+                    if (r.path != null && (r.path = o.Path(r.path.id)) == null) r.mode = null;
+                }
         }
 
         // ---- Questions ----

@@ -12,6 +12,9 @@ namespace StoryMaker
         public readonly ObjectView obj;                 // null for the player
         public string behaviour = "Stand";
         public bool talking;                            // in a conversation, so their own behaviour waits
+        public bool down;                               // defeated
+        public bool fighting;                           // the fight decides what they do
+        public Vector3? face;                           // keeps looking here, even while walking another way
         /// <summary>How many story actions are directing them right now.</summary>
         public int directed;
 
@@ -40,6 +43,7 @@ namespace StoryMaker
 
         public void WalkTo(Vector3 to, string how, float stopShort = 0f)
         {
+            if (down) return;
             float size = view.model != null ? view.model.scale : 1f;
             gait = how; speed = (how == "Run" ? 4.4f : how == "Sneak" ? 1.0f : 1.65f) * size;
             session.nav.Route(t.position, to, route);
@@ -67,6 +71,7 @@ namespace StoryMaker
 
         public void TurnTo(Vector3 at)
         {
+            if (down) return;
             var d = at - t.position;
             if (Navigator.Flat(d) > 0.05f) turnTo = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
         }
@@ -84,14 +89,16 @@ namespace StoryMaker
 
         public void Tick(float dt)
         {
-            if (!Present) { if (Walking) Halt(); return; }
+            if (!Present || down) { if (Walking) Halt(); return; }
+            view.stride = 0f;
             if (Walking) Step(dt);
+            else if (face.HasValue) { var d = face.Value - t.position; if (Navigator.Flat(d) > 0.1f) Rotate(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, 420f * dt); }
             else if (turnTo.HasValue)
             {
                 Rotate(turnTo.Value, 260f * dt);
                 if (Mathf.Abs(Mathf.DeltaAngle(t.eulerAngles.y, turnTo.Value)) < 1f) turnTo = null;
             }
-            if (obj != null && !talking && directed == 0) Behave(dt);
+            if (obj != null && !talking && directed == 0 && !fighting) Behave(dt);
         }
 
         void Rotate(float yaw, float max)
@@ -117,7 +124,13 @@ namespace StoryMaker
                 var d = route[corner] - p; float flat = Navigator.Flat(d);
                 if (flat <= left) { p = new Vector3(route[corner].x, p.y, route[corner].z); left -= flat; corner++; continue; }
                 p += new Vector3(d.x, 0, d.z) / flat * left; left = 0f;
-                Rotate(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, 420f * dt);
+                float way = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+                if (face.HasValue && Navigator.Flat(face.Value - p) > 0.1f)
+                {
+                    Rotate(Mathf.Atan2(face.Value.x - p.x, face.Value.z - p.z) * Mathf.Rad2Deg, 420f * dt);
+                    view.stride = Mathf.DeltaAngle(t.eulerAngles.y, way);
+                }
+                else Rotate(way, 420f * dt);
             }
             float want = corner < route.Count ? route[corner].y : goal.y;
             if (Navigator.Ground(p, out var y)) want = y;

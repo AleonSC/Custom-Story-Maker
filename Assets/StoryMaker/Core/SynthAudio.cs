@@ -10,7 +10,8 @@ namespace StoryMaker
         public const int Rate = 32000;
         public static readonly string[] Sounds =
         {
-            "Chime", "Success", "Fail", "Pop", "Click", "Door open", "Door close", "Knock", "Footstep", "Thud", "Explosion", "Whoosh", "Magic", "Alarm", "Bell", "Heartbeat", "Scare", "Laser", "Coin", "Glass break", "Thunder", "Phone ring"
+            "Chime", "Success", "Fail", "Pop", "Click", "Door open", "Door close", "Knock", "Footstep", "Thud", "Explosion", "Whoosh", "Magic", "Alarm", "Bell", "Heartbeat", "Scare", "Laser", "Coin", "Glass break", "Thunder", "Phone ring",
+            "Gunshot", "Big gunshot", "Arrow", "Rocket", "Reload", "Empty", "Punch", "Slash", "Hurt"
         };
         public static readonly string[] Ambience = { "Birds", "Wind", "Rain", "Ocean", "Crickets", "Fireplace", "Room hum", "City", "Spaceship", "Deep space" };
         public static readonly string[] Music = { "Calm", "Happy", "Sad", "Tense", "Mystery", "Adventure", "Lullaby", "Battle" };
@@ -55,6 +56,15 @@ namespace StoryMaker
                 case "Glass break": return Render(1f, t => { float s = 0.7f * (N() - Low(N(), 3000)) * Hit(t, 0, 0.06f); for (int i = 0; i < 9; i++) s += 0.09f * S(2300 + 571 * i, t) * Hit(t, 0.02f + 0.045f * i, 0.07f); return s; });
                 case "Thunder": return Render(3.6f, t => Clip(5f * Low(Low2(N(), 420), 130) * (Hit(t, 0.05f, 0.9f) + 0.7f * Hit(t, 0.7f, 0.8f)) + 0.8f * N() * Hit(t, 0.03f, 0.03f)));
                 case "Phone ring": return Render(2f, t => (t < 0.8f || t > 1.0f && t < 1.8f) ? 0.2f * (S(440, t) + S(480, t)) * (S(20, t) > 0 ? 1 : 0.25f) : 0);
+                case "Gunshot": return Render(0.55f, t => Clip(1.5f * N() * Hit(t, 0, 0.012f) + 4.2f * Low(N(), 2600 * Mathf.Exp(-t * 16) + 220) * Hit(t, 0, 0.06f) + 0.8f * Mathf.Sin(Tau * (150 * t - 240 * t * t)) * Hit(t, 0, 0.05f) + 0.5f * Low2(N(), 700) * Hit(t, 0.03f, 0.16f)));
+                case "Big gunshot": return Render(1.1f, t => Clip(1.8f * N() * Hit(t, 0, 0.016f) + 5.5f * Low(N(), 2200 * Mathf.Exp(-t * 8) + 140) * Hit(t, 0, 0.12f) + 1.1f * Mathf.Sin(Tau * (92 * t - 60 * t * t)) * Hit(t, 0, 0.12f) + 0.8f * Low2(N(), 480) * Hit(t, 0.05f, 0.32f)));
+                case "Arrow": return Render(0.45f, t => 0.5f * Mathf.Sin(Tau * (210 * t + 1.2f * Mathf.Sin(t * 260))) * Hit(t, 0, 0.05f) + 1.5f * Low(N() - Low2(N(), 900), 5200) * Env(t, 0.03f, 0.2f) * 0.5f);
+                case "Rocket": return Render(1.6f, t => Clip(1.2f * N() * Hit(t, 0, 0.03f) + 3.4f * Low(N(), 500 + 1700 * Mathf.Exp(-t * 2)) * Env(t, 0.04f, 1.1f)));
+                case "Reload": return Render(0.75f, t => (0.7f * N() + 0.5f * S(2300, t) + 0.4f * S(910, t)) * (Hit(t, 0, 0.012f) + 0.8f * Hit(t, 0.09f, 0.01f) + 1.1f * Hit(t, 0.46f, 0.014f) + 0.8f * Hit(t, 0.54f, 0.02f)) * 0.7f);
+                case "Empty": return Render(0.12f, t => (0.4f * N() + 0.4f * S(2900, t) + 0.3f * S(1300, t)) * Hit(t, 0, 0.008f));
+                case "Punch": return Render(0.3f, t => Clip(2.6f * Low(N(), 900 * Mathf.Exp(-t * 30) + 160) * Hit(t, 0, 0.035f) + 0.8f * Mathf.Sin(Tau * (130 * t - 190 * t * t)) * Hit(t, 0, 0.06f) + 0.35f * N() * Hit(t, 0, 0.006f)));
+                case "Slash": return Render(0.4f, t => 1.6f * (N() - Low(N(), 1700 + 2600 * Mathf.Min(1, t * 6))) * Env(t, 0.05f, 0.12f) * 0.35f + 0.1f * (S(3150, t) + S(4270, t)) * Hit(t, 0.07f, 0.1f));
+                case "Hurt": return Render(0.35f, t => Clip(1.6f * Low(N(), 700) * Hit(t, 0, 0.04f) + 0.5f * Mathf.Sin(Tau * (240 * t - 260 * t * t)) * Hit(t, 0.01f, 0.09f)));
                 default: return Render(0.1f, t => 0);
             }
         }

@@ -12,6 +12,7 @@ namespace StoryMaker
         Object,       // any object in the scene
         Place,        // any object in the scene used as a position
         Camera, Light, Trigger, Variable, Item, Scene, Design, Sound, Music, Objective,
+        Weapon,       // an item that can be fought with, empty for bare hands
         Recording     // one of the movements recorded for the object chosen in "what"
     }
 
@@ -124,6 +125,27 @@ namespace StoryMaker
                 A(ArgKind.Actor, "who", "Character"), Opt("behaviour", "Behaviour", Behaviours)));
             l.Add(D("Characters", "outfit", "Change look", "{who} becomes {design}", "Swaps to another character design (new outfit, disguise, injury...).",
                 A(ArgKind.Actor, "who", "Character", Player), A(ArgKind.Design, "design", "Design")));
+
+            // ---- Fighting ----
+            l.Add(D("Fighting", "hurt", "Take health", "{who} loses {amount} health", "At 0 they are defeated.",
+                A(ArgKind.Actor, "who", "Who", Activator), Num("amount", "Health", 25, 1, 1000)));
+            l.Add(D("Fighting", "heal", "Give health", "Heal {who}", "",
+                A(ArgKind.Actor, "who", "Who", Player), Opt("how", "How much", "Fully", "An amount"), Num("amount", "Health", 50, 1, 1000).When("how", "An amount")));
+            l.Add(D("Fighting", "defeat", "Defeat", "{who} is defeated", "Takes all their health at once.", A(ArgKind.Actor, "who", "Who")));
+            l.Add(D("Fighting", "revive", "Bring back", "{who} gets back up", "Someone who was defeated stands up again.",
+                A(ArgKind.Actor, "who", "Who"), Num("percent", "Health (%)", 100, 1, 100)));
+            l.Add(D("Fighting", "safe", "Can be hurt", "{who}: {state}", "", A(ArgKind.Actor, "who", "Who", Player), Opt("state", "From now on", "Can't be hurt", "Can be hurt")));
+            l.Add(D("Fighting", "equip", "Hold a weapon", "{who} holds {item}", "For the player, it goes in their bag too.",
+                A(ArgKind.Actor, "who", "Who", Player), A(ArgKind.Weapon, "item", "Weapon")));
+            l.Add(D("Fighting", "attack", "Attack", "{who} attacks {target}", "Uses whatever they are holding, or their fists.",
+                A(ArgKind.Actor, "who", "Who"), A(ArgKind.Actor, "target", "Target", Player), Opt("until", "Stops", "After one attack", "When someone is defeated"), Wait()));
+            l.Add(D("Fighting", "attitude", "Change attitude", "{who}: {fight}", "What they do when there is a fight.",
+                A(ArgKind.Actor, "who", "Character"), Opt("fight", "In a fight", Fighting.Attitudes)));
+            l.Add(D("Fighting", "blast", "Explosion", "Explosion at {at}", "Hurts everyone near it and knocks things about.",
+                A(ArgKind.Place, "at", "At", Activator), Num("damage", "Damage", 60, 0, 1000), Num("radius", "Size (m)", 4, 0.5f, 30), Yes("player", "Can hurt the player", true)));
+            l.Add(D("Fighting", "boss_bar", "Boss health bar", "Health bar for {who}: {state}", "A big bar across the top of the screen.",
+                A(ArgKind.Actor, "who", "Who"), Opt("state", "Bar", "Shown", "Hidden"), A(ArgKind.Text, "name", "Name on it").Help("Leave empty to use their name.").When("state", "Shown")));
+            l.Add(D("Fighting", "checkpoint", "Checkpoint", "Checkpoint", "If the player is defeated, \"Try again\" brings them back to this moment. Every scene also starts with one."));
 
             // ---- Objects ----
             l.Add(D("Objects", "show", "Appear / spawn", "Show {what}", "Makes a hidden object or character appear.",
@@ -255,6 +277,7 @@ namespace StoryMaker
                     return ObjectName(v, scene);
                 case ArgKind.Variable: return story?.Variable(v)?.name ?? "(variable?)";
                 case ArgKind.Item: return story?.Item(v)?.name ?? "(item?)";
+                case ArgKind.Weapon: return string.IsNullOrEmpty(v) ? "nothing" : story?.Item(v)?.name ?? "(weapon?)";
                 case ArgKind.Scene: return story?.Scene(v)?.name ?? "(scene?)";
                 case ArgKind.Design: return story?.Character(v)?.name ?? "(design?)";
                 default: return string.IsNullOrEmpty(v) ? "..." : v;
@@ -266,6 +289,7 @@ namespace StoryMaker
             if (v == Player) return "Player";
             if (v == Narrator) return "Narrator";
             if (v == Activator) return "Whoever set it off";
+            if (v == Fighting.Enemies) return "Every enemy";
             return scene?.Find(v)?.name ?? "(not set)";
         }
 
@@ -293,6 +317,9 @@ namespace StoryMaker
                 case CondKind.ObjectVisible: return ObjectName(c.target, scene) + (Val.Bool(c.value) ? " is visible" : " is hidden");
                 case CondKind.ObjectiveDone: return "\"" + c.target + "\" " + (Val.Bool(c.value) ? "done" : "not done");
                 case CondKind.Chance: return c.value + "% chance";
+                case CondKind.Health: return ObjectName(c.target, scene) + " health " + OpText[(int)c.op] + " " + c.value;
+                case CondKind.Defeated: return ObjectName(c.target, scene) + (Val.Bool(c.value) ? " defeated" : " not defeated");
+                case CondKind.Holding: return (Val.Bool(c.value) ? "holding " : "not holding ") + (string.IsNullOrEmpty(c.target) ? "a weapon" : story?.Item(c.target)?.name ?? "(weapon?)");
             }
             return "?";
         }

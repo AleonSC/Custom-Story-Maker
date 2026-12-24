@@ -8,11 +8,11 @@ namespace StoryMaker
     // Plain data describing a whole story. Everything here is saved to JSON as-is.
 
     public enum ObjKind { Shape, Group, Character, Trigger, Light, Marker, Camera, Sound, Text, Effect }
-    public enum TriggerWhen { PlayerEnters, PlayerLeaves, Interact, SceneStarts, Timer, ConditionsMet, OnlyWhenCalled }
+    public enum TriggerWhen { PlayerEnters, PlayerLeaves, Interact, SceneStarts, Timer, ConditionsMet, OnlyWhenCalled, Hurt, Defeated, AreaHit, Attacks }
     public enum TriggerActivator { Player, AnyCharacter, SpecificCharacter }
     public enum VolumeShape { Box, Sphere, Cylinder }
     public enum VarType { YesNo, Number, Text }
-    public enum CondKind { Variable, HasItem, TriggerFired, ObjectVisible, ObjectiveDone, Chance }
+    public enum CondKind { Variable, HasItem, TriggerFired, ObjectVisible, ObjectiveDone, Chance, Health, Defeated, Holding }
     public enum CondOp { Equals, NotEquals, Greater, GreaterOrEqual, Less, LessOrEqual }
 
     public sealed class Story
@@ -48,6 +48,12 @@ namespace StoryMaker
         public float jumpHeight = 1.1f;
         public bool canRun = true;
         public bool canJump = true;
+        public float health = 100f;
+        public float regen;               // health a second, once nothing has hurt the player for a while
+        public string weapon = "";        // the item in their hands at the start
+        public bool canPunch;             // can fight with no weapon in hand
+        public string healthBar = "When it matters";    // one of Fighting.HealthBars
+        public string onDefeat = "Try again";           // one of Fighting.PlayerDefeats
     }
 
     public sealed class StoryScene
@@ -137,6 +143,13 @@ namespace StoryMaker
         public string expression = "Neutral";
         public string behaviour = "Stand";   // Stand, Look at player, Follow player, Patrol, Wander
         public List<string> patrol = new List<string>();
+        public float health = 100f;
+        public bool safe;                    // nothing can hurt them
+        public string weapon = "";           // the item in their hands, empty for fists
+        public string fight = "Run away";    // one of Fighting.Attitudes
+        public float skill = 0.5f;           // 0-1: how fast and how well they aim
+        public float sight = 14f;            // metres they notice someone from
+        public string defeat = "Stay down";  // one of Fighting.Defeats
     }
 
     public sealed class TriggerDef
@@ -148,6 +161,7 @@ namespace StoryMaker
         public Color color = new Color(0.25f, 0.8f, 1f, 1f);
         public string prompt = "Interact";
         public bool once = true;
+        public bool again;                   // walk-in areas: keeps running for as long as they stay inside
         public bool enabled = true;
         public float cooldown = 0.5f;
         public float timer = 5f;
@@ -155,7 +169,9 @@ namespace StoryMaker
         public List<Condition> conditions = new List<Condition>();
         public List<StoryAction> actions = new List<StoryAction>();
 
-        public bool HasArea => when == TriggerWhen.PlayerEnters || when == TriggerWhen.PlayerLeaves || when == TriggerWhen.Interact;
+        public bool HasArea => when == TriggerWhen.PlayerEnters || when == TriggerWhen.PlayerLeaves || when == TriggerWhen.Interact || when == TriggerWhen.AreaHit;
+        /// <summary>Does it matter who did it?</summary>
+        public bool HasWho => when == TriggerWhen.PlayerEnters || when == TriggerWhen.PlayerLeaves || when >= TriggerWhen.Hurt;
     }
 
     public sealed class LightDef
@@ -279,6 +295,31 @@ namespace StoryMaker
         public string name = "Item";
         public string description = "";
         public Color color = new Color(0.95f, 0.8f, 0.3f);
+        public WeaponDef weapon;             // set if it can be held and used to fight
+        public bool ammo;                    // made to be used up by a weapon
+    }
+
+    /// <summary>How an item fights. The starting values for each kind are in <see cref="Weapons"/>.</summary>
+    public sealed class WeaponDef
+    {
+        public string look = "Pistol";       // a piece from the Weapons set, or "own:" and the id of one the author saved
+        public float size = 1f;
+        public string use = "Shoot";         // one of Fighting.Uses
+        public float damage = 20f;
+        public float range = 60f;            // metres. For swinging it is how far the arm and weapon reach
+        public float delay = 0.3f;           // seconds between attacks
+        public bool auto;                    // keeps going while the button is held
+        public int pellets = 1;
+        public float spread = 1f;            // degrees
+        public float push = 2f;              // how hard it shoves things
+        public int clip = 12;                // shots before reloading, 0 = never
+        public float reload = 1.3f;
+        public string ammo = "";             // the item that reloading uses up, empty = unlimited
+        public string shot = "Bullet";       // one of Fighting.Shots
+        public Color shotColor = new Color(1f, 0.85f, 0.45f);
+        public float speed;                  // metres a second, 0 = arrives at once
+        public float blast;                  // metres, 0 = doesn't explode
+        public string sound = "Gunshot";
     }
 
     /// <summary>A reusable set piece: a small bundle of objects the author saved.</summary>

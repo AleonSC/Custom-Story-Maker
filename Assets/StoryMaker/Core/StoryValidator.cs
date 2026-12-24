@@ -18,6 +18,7 @@ namespace StoryMaker
             var issues = new List<Issue>();
             bool anyEnding = false, anyTrigger = false;
             var usedScenes = new HashSet<string> { story.StartScene?.id };
+            var given = new HashSet<string>();
 
             foreach (var scene in story.scenes)
             {
@@ -39,6 +40,7 @@ namespace StoryMaker
                     if (o.actor != null)
                     {
                         if (story.Character(o.actor.design) == null) Add(IssueLevel.Warning, o, "has no character design, so a default one is used.");
+                        if (!Armed(story, o.actor.weapon)) Add(IssueLevel.Error, o, "holds a weapon that no longer exists.");
                         if (o.actor.behaviour == "Patrol" && o.actor.patrol.Count == 0) Add(IssueLevel.Warning, o, "is set to patrol but has no patrol points.");
                     }
                     var t = o.trigger;
@@ -55,9 +57,21 @@ namespace StoryMaker
                         if (a.off) return;
                         CheckAction(a, story, scene, (l, m) => Add(l, o, m));
                         if (a.type == "end") anyEnding = true;
+                        if (a.type == "give") given.Add(a.Str("item"));
                         if (a.type == "scene") usedScenes.Add(a.Str("scene"));
                     });
                 }
+            }
+
+            if (!Armed(story, story.player.weapon)) issues.Add(new Issue { level = IssueLevel.Error, message = "The player starts with a weapon that no longer exists (Story settings)." });
+            foreach (var i in story.items)
+            {
+                if (i.ammo && given.Contains(i.id) && !story.items.Exists(x => x.weapon != null && x.weapon.ammo == i.id)) issues.Add(new Issue { level = IssueLevel.Tip, message = i.name + ": no weapon uses it yet. Choose it under Story > Weapons > Uses." });
+                if (i.weapon == null) continue;
+                if (Weapons.Parts(i.weapon, story) == null) issues.Add(new Issue { level = IssueLevel.Error, message = i.name + ": the set piece it is made of is gone (Story > Weapons)." });
+                var ammo = story.Item(i.weapon.ammo);
+                if (i.weapon.ammo.Length > 0 && ammo == null) issues.Add(new Issue { level = IssueLevel.Error, message = i.name + ": its ammunition no longer exists (Story > Weapons)." });
+                else if (ammo != null && !given.Contains(ammo.id)) issues.Add(new Issue { level = IssueLevel.Warning, message = i.name + " uses " + ammo.name + ", but nothing gives the player any." });
             }
 
             if (anyTrigger && !anyEnding)
@@ -90,6 +104,7 @@ namespace StoryMaker
                     case ArgKind.Trigger: bad = scene.Find(v)?.trigger == null; break;
                     case ArgKind.Variable: bad = story.Variable(v) == null; break;
                     case ArgKind.Item: bad = story.Item(v) == null; break;
+                    case ArgKind.Weapon: bad = !Armed(story, v); break;
                     case ArgKind.Scene: bad = story.Scene(v) == null; break;
                     case ArgKind.Design: bad = story.Character(v) == null; break;
                 }
@@ -109,6 +124,9 @@ namespace StoryMaker
             }
         }
 
+        /// <summary>No weapon at all is fine too.</summary>
+        static bool Armed(Story story, string item) => string.IsNullOrEmpty(item) || story.Item(item)?.weapon != null;
+
         static void CheckConditions(List<Condition> list, Story story, StoryScene scene, System.Action<string> add)
         {
             if (list == null) return;
@@ -117,6 +135,13 @@ namespace StoryMaker
                 if (c.kind == CondKind.Variable && story.Variable(c.target) == null) add("a condition has no variable set.");
                 if (c.kind == CondKind.HasItem && story.Item(c.target) == null) add("a condition has no item set.");
                 if (c.kind == CondKind.TriggerFired && scene.Find(c.target)?.trigger == null) add("a condition has no trigger set.");
+                if (c.kind == CondKind.Health && c.target != ActionCatalog.Player && scene.Find(c.target)?.actor == null) add("a health condition has no character set.");
+                if (c.kind == CondKind.Defeated)
+                {
+                    if (c.target == Fighting.Enemies) { if (!scene.objects.Exists(o => o.actor != null && o.actor.fight == "Attack on sight")) add("waits for every enemy to be defeated, but nobody here attacks on sight."); }
+                    else if (c.target != ActionCatalog.Player && scene.Find(c.target)?.actor == null) add("a \"defeated\" condition has no character set.");
+                }
+                if (c.kind == CondKind.Holding && !Armed(story, c.target)) add("a condition asks for a weapon that no longer exists.");
                 if (c.kind == CondKind.ObjectVisible && scene.Find(c.target) == null) add("a condition has no object set.");
             }
         }

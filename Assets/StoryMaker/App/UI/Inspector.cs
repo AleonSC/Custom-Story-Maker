@@ -156,7 +156,24 @@ namespace StoryMaker.UI
             s.Add(Ui.DropRow("Expression", a.expression, Opt.List(ActionCatalog.Expressions), v => { a.expression = v; Touch("face"); }));
             s.Add(Ui.DropRow("Animation", a.anim, Opt.List(PoseNames.All), v => { a.anim = v; Touch("anim"); }));
             s.Add(Ui.DropRow("Behaviour", a.behaviour, Opt.List(ActionCatalog.Behaviours), v => { a.behaviour = v; model.Edit("behaviour", () => { }, Change.Structure); }, "What they do while the player explores."));
-            if (a.behaviour != "Patrol") return;
+            if (a.behaviour == "Patrol") Patrol(o, s);
+
+            body.Add(Ui.Section("Fighting", "sword", out var f));
+            f.Add(Ui.DropRow("In a fight", a.fight, Opt.List(Fighting.Attitudes), v => model.Edit("fight", () => a.fight = v, Change.Structure), AttitudeHelp(a.fight)));
+            f.Add(Ui.Field("Weapon", ArgFields.WeaponPicker(model, host, a.weapon, "Fists", v => { a.weapon = v; Touch("weapon"); })));
+            f.Add(Ui.SliderRow("Health", a.health, 1, 1000, v => { a.health = v; Touch("health"); }, 100));
+            f.Add(Ui.ToggleRow("Can't be hurt", a.safe, v => { a.safe = v; Touch("safe"); }, "For people your story needs. Steps can still take their health."));
+            f.Add(Ui.DropRow("When defeated", a.defeat, Opt.List(Fighting.Defeats), v => { a.defeat = v; Touch("defeat"); }));
+            if (a.fight == "Ignore it" || a.fight == "Run away") return;
+            f.Add(Ui.SliderRow("Skill", a.skill, 0, 1, v => { a.skill = v; Touch("skill"); }, 0.5f, "How fast they react and how well they aim."));
+            if (a.fight != "Fight back") f.Add(Ui.SliderRow("Notices from (m)", a.sight, 2, 60, v => { a.sight = v; Touch("sight"); }, 14));
+        }
+
+        static string AttitudeHelp(string fight) => fight == "Attack on sight" ? "An enemy: goes for the player and anyone who helps them." : fight == "Help the player" ? "A friend: goes for enemies." : fight == "Fight back" ? "Leaves everyone alone until someone hurts them." : fight == "Run away" ? "Runs when they are hurt, or see someone else get hurt." : "Carries on as if nothing happened.";
+
+        void Patrol(SceneObject o, VisualElement s)
+        {
+            var a = o.actor;
             s.Add(Ui.Text("Walks between these points:", "dim"));
             for (int i = 0; i < a.patrol.Count; i++)
             {
@@ -237,7 +254,7 @@ namespace StoryMaker.UI
 
         // ---- Triggers ----
 
-        public static readonly string[] WhenNames = { "Someone walks in", "Someone walks out", "Player presses E", "Scene starts", "Timer", "Conditions become true", "Only when called" };
+        public static readonly string[] WhenNames = { "Someone walks in", "Someone walks out", "Player presses E", "Scene starts", "Timer", "Conditions become true", "Only when called", "Someone is hurt", "Someone is defeated", "Something hits it", "Someone attacks" };
 
         void Trigger(SceneObject o, VisualElement body)
         {
@@ -247,9 +264,9 @@ namespace StoryMaker.UI
             var when = new List<Opt>();
             for (int i = 0; i < WhenNames.Length; i++) when.Add(new Opt(((TriggerWhen)i).ToString(), WhenNames[i]));
             s.Add(Ui.DropRow("Runs when", t.when.ToString(), when, v => Rebuild("when", () => t.when = (TriggerWhen)Enum.Parse(typeof(TriggerWhen), v))));
-            if (t.when == TriggerWhen.PlayerEnters || t.when == TriggerWhen.PlayerLeaves)
+            if (t.HasWho)
             {
-                s.Add(Ui.DropRow("Who", t.activator.ToString(), new List<Opt> { new Opt("Player", "The player"), new Opt("AnyCharacter", "Any other character"), new Opt("SpecificCharacter", "One character") }, v => Rebuild("who", () => t.activator = (TriggerActivator)Enum.Parse(typeof(TriggerActivator), v))));
+                s.Add(Ui.DropRow(t.when == TriggerWhen.AreaHit ? "Hit by" : "Who", t.activator.ToString(), new List<Opt> { new Opt("Player", "The player"), new Opt("AnyCharacter", "Any other character"), new Opt("SpecificCharacter", "One character") }, v => Rebuild("who", () => t.activator = (TriggerActivator)Enum.Parse(typeof(TriggerActivator), v))));
                 if (t.activator == TriggerActivator.SpecificCharacter)
                 {
                     var people = new List<Opt>();
@@ -259,8 +276,10 @@ namespace StoryMaker.UI
             }
             if (t.when == TriggerWhen.Interact) s.Add(Ui.TextRow("Prompt", t.prompt, v => { t.prompt = v; Touch("prompt"); }, false, "Shown next to the E key."));
             if (t.when == TriggerWhen.Timer) s.Add(Ui.NumberRow("After (seconds)", t.timer, v => { t.timer = v; Touch("timer"); }, 0.5f, 0.1f, 3600));
+            if (t.when == TriggerWhen.AreaHit) s.Add(Ui.Text("Shots, swings, thrown things and explosions that reach the area. Put it around whatever can be hit.", "dim wrap"));
             if (t.HasArea) s.Add(Ui.DropRow("Area shape", t.volume.ToString(), Opt.List(Enum.GetNames(typeof(VolumeShape))), v => { t.volume = (VolumeShape)Enum.Parse(typeof(VolumeShape), v); Touch("volume"); }));
-            s.Add(Ui.ToggleRow("Only once", t.once, v => Rebuild("once", () => t.once = v)));
+            s.Add(Ui.ToggleRow("Only once", t.once, v => Rebuild("once", () => { t.once = v; if (v) t.again = false; })));
+            if (!t.once && t.when == TriggerWhen.PlayerEnters) s.Add(Ui.ToggleRow("Repeats inside", t.again, v => Rebuild("again", () => { t.again = v; if (v && t.cooldown < 0.1f) t.cooldown = 1; }), "Runs again after every cooldown for as long as they stay, like standing in fire."));
             if (!t.once) s.Add(Ui.NumberRow("Cooldown (s)", t.cooldown, v => { t.cooldown = v; Touch("cooldown"); }, 0.5f, 0, 600));
             s.Add(Ui.ToggleRow("On at the start", t.enabled, v => { t.enabled = v; Touch("enabled"); }, "Other triggers can switch it on later."));
             s.Add(Ui.ColorRow("Colour in editor", t.color, c => { t.color = c; Touch("tcol"); }));

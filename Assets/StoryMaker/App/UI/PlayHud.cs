@@ -9,8 +9,8 @@ namespace StoryMaker.UI
     public sealed class PlayHud
     {
         public readonly VisualElement root;
-        readonly VisualElement fade, barTop, barBottom, talk, choices, timer, timerFill, prompt, goals, bag, cross, notices, film, filmPill, filmHelp, over;
-        readonly Label speaker, line, next, promptText, subtitle, title, sub, filmTime, filmText;
+        readonly VisualElement fade, barTop, barBottom, talk, choices, timer, timerFill, prompt, goals, bag, cross, notices, film, filmPill, filmHelp, over, hurt, life, lifeFill, weapon, boss, bossFill, bars;
+        readonly Label speaker, line, next, promptText, subtitle, title, sub, lifeText, weaponName, ammo, bossName, filmTime, filmText;
         string full = "";
         List<string> options = new List<string>();
         Action<int> onPick;
@@ -25,15 +25,18 @@ namespace StoryMaker.UI
             choices = Plain("talk-choices");
             talk = Plain("talk", choices, Plain("talk-box", speaker, line, next, timer));
             promptText = Ui.Text("", "prompt-text"); prompt = Plain("prompt", Plain("key", Ui.Text("E", "key-text")), promptText);
-            goals = Plain("goals"); bag = Plain("bag"); cross = Plain("cross"); notices = Plain("notices");
+            goals = Plain("goals"); bag = Plain("bag"); cross = Plain("cross", Plain("cross-l"), Plain("cross-r"), Plain("cross-t"), Plain("cross-b"), Plain("cross-dot")); notices = Plain("notices");
             subtitle = Ui.Text("", "subtitle wrap"); title = Ui.Text("", "title-main"); sub = Ui.Text("", "title-sub");
             filmTime = Ui.Text("", "film-time"); filmPill = Plain("film-pill", Plain("film-dot"), filmTime);
             filmText = Ui.Text("", "film-text"); filmHelp = Plain("film-help", filmText);
             film = Plain("film", filmPill, filmHelp);
-            over = Plain("hud-over");
-            root = Plain("screen hud", barTop, barBottom, cross, goals, bag, notices, Plain("prompt-hold", prompt), Plain("subtitle-hold", subtitle), fade, Plain("title-hold", title, sub), talk, film, over);
+            over = Plain("hud-over"); hurt = Plain("hud-hurt"); bars = Plain("hud-bars");
+            lifeFill = Plain("life-fill"); lifeText = Ui.Text("", "life-text"); life = Plain("life", new Icon("heart", 15), Plain("life-track", lifeFill), lifeText);
+            weaponName = Ui.Text("", "weapon-name"); ammo = Ui.Text("", "weapon-ammo"); weapon = Plain("weapon", weaponName, ammo);
+            bossName = Ui.Text("", "boss-name"); bossFill = Plain("boss-fill"); boss = Plain("boss", bossName, Plain("boss-track", bossFill));
+            root = Plain("screen hud", hurt, bars, barTop, barBottom, cross, boss, Plain("hud-corner", weapon, life), goals, bag, notices, Plain("prompt-hold", prompt), Plain("subtitle-hold", subtitle), fade, Plain("title-hold", title, sub), talk, film, over);
             Show(film, false);
-            HideLine(); Prompt(null); Subtitle(null); Title(null, null, 0); Fade(UnityEngine.Color.clear); Bars(0); Crosshair(false);
+            HideLine(); Prompt(null); Subtitle(null); Title(null, null, 0); Fade(UnityEngine.Color.clear); Bars(0); Crosshair(false, false, 0f, false); Hurt(0f); Life(false, 1f, 1f); Weapon(null, 0, 0, false); Boss(null, 0f);
         }
 
         static void Show(VisualElement e, bool on) => e.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
@@ -92,7 +95,64 @@ namespace StoryMaker.UI
         // ---- Everything else ----
 
         public void Prompt(string text) { Show(prompt, text != null); if (text != null) promptText.text = text; }
-        public void Crosshair(bool on) => Show(cross, on);
+
+        /// <param name="hit">1 just after hitting someone.</param>
+        public void Crosshair(bool on, bool target, float hit, bool lines)
+        {
+            Show(cross, on);
+            if (!on) return;
+            cross.EnableInClassList("target", target); cross.EnableInClassList("lines", lines); cross.EnableInClassList("hit", hit > 0.05f);
+        }
+
+        // ---- Fighting ----
+
+        public void Hurt(float strength) { hurt.style.opacity = Mathf.Clamp01(strength); Show(hurt, strength > 0.01f); }
+
+        float shownLife = -1f, shownMax;
+        public void Life(bool on, float health, float max)
+        {
+            Show(life, on);
+            if (!on || Mathf.Approximately(health, shownLife) && Mathf.Approximately(max, shownMax)) return;
+            shownLife = health; shownMax = max;
+            float part = Mathf.Clamp01(health / Mathf.Max(1f, max));
+            lifeFill.style.width = Length.Percent(part * 100f); life.EnableInClassList("low", part <= 0.25f);
+            lifeText.text = Mathf.CeilToInt(health).ToString();
+        }
+
+        /// <param name="left">Shots before reloading, -1 = doesn't reload.</param>
+        /// <param name="spare">Shots to reload with, -1 = no end of them.</param>
+        public void Weapon(ItemDef item, int left, int spare, bool reloading)
+        {
+            Show(weapon, item != null);
+            if (item == null) return;
+            weaponName.text = item.name; weaponName.style.color = Color.Lerp(item.color, Color.white, 0.6f);
+            ammo.text = reloading ? "Reloading" : left < 0 ? spare < 0 ? "" : spare.ToString() : left + (spare < 0 ? "" : " / " + spare);
+            Show(ammo, ammo.text.Length > 0);
+            ammo.EnableInClassList("out", left == 0 || left < 0 && spare == 0);
+        }
+
+        public void Boss(string name, float part) { Show(boss, name != null); if (name == null) return; bossName.text = name; bossFill.style.width = Length.Percent(Mathf.Clamp01(part) * 100f); }
+
+        readonly Dictionary<string, VisualElement> barOf = new Dictionary<string, VisualElement>();
+
+        /// <summary>Small health bars over people's heads.</summary>
+        public void Bars(List<(string id, Vector2 at, float part)> list)
+        {
+            foreach (var id in new List<string>(barOf.Keys)) if (!list.Exists(x => x.id == id)) { barOf[id].RemoveFromHierarchy(); barOf.Remove(id); }
+            foreach (var (id, at, part) in list)
+            {
+                if (!barOf.TryGetValue(id, out var b)) { b = Ui.Box("over-bar", Ui.Box("over-fill")); b.pickingMode = b[0].pickingMode = PickingMode.Ignore; bars.Add(barOf[id] = b); }
+                b.style.left = at.x - 32f; b.style.top = at.y - 4f; b[0].style.width = Length.Percent(Mathf.Clamp01(part) * 100f);
+            }
+        }
+
+        public void Defeated(bool testing, Action again, Action leave)
+        {
+            CloseOverlay();
+            over.pickingMode = PickingMode.Position; over.AddToClassList("end-shade");
+            over.Add(Ui.Box("ending bad", Ui.Text("Defeated", "ending-name"), Ui.Box("ending-buttons", Ui.Btn("Try again", "loop", again, "primary large"), Ui.Btn(testing ? "Back to the editor" : "Main menu", "exit", leave, "large"))));
+        }
+
         public void Subtitle(string text) { Show(subtitle, !string.IsNullOrEmpty(text)); subtitle.text = text ?? ""; }
         public void Title(string main, string second, float alpha) { title.text = main ?? ""; sub.text = second ?? ""; title.style.opacity = sub.style.opacity = alpha; Show(title, alpha > 0); Show(sub, alpha > 0 && !string.IsNullOrEmpty(second)); }
         public void Fade(Color c) { fade.style.backgroundColor = c; Show(fade, c.a > 0.002f); }
@@ -111,11 +171,12 @@ namespace StoryMaker.UI
 
         public void Items(List<(ItemDef item, int count)> list)
         {
-            bag.Clear();
+            bag.Clear(); int number = 0;
             foreach (var (item, count) in list)
             {
                 var dot = Ui.Box("bag-dot"); dot.style.backgroundColor = item.color;
-                bag.Add(Ui.Box("bag-item", dot, Ui.Text(item.name + (count > 1 ? "  x" + count : ""), "bag-text")));
+                // Weapons show the number key that takes them out.
+                bag.Add(Ui.Box("bag-item", item.weapon != null && number < 9 ? Ui.Box("bag-key", Ui.Text((++number).ToString(), "bag-key-text")) : null, dot, Ui.Text(item.name + (count > 1 ? "  x" + count : ""), "bag-text")));
             }
             Show(bag, list.Count > 0);
         }

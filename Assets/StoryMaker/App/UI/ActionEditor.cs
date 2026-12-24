@@ -110,6 +110,7 @@ namespace StoryMaker.UI
                 if (o != null && o.Count == 1) a.args[arg.key] = o[0].id;
                 if (arg.kind == ArgKind.Variable && model.story.variables.Count == 1) a.args[arg.key] = model.story.variables[0].id;
                 if (arg.kind == ArgKind.Item && model.story.items.Count == 1) a.args[arg.key] = model.story.items[0].id;
+                if (arg.kind == ArgKind.Weapon) a.args[arg.key] = model.story.items.Find(i => i.weapon != null)?.id ?? "";
             }
         }
 
@@ -135,8 +136,15 @@ namespace StoryMaker.UI
                 case "resize": return "scale";
                 case "give": case "take": return "bag";
                 case "set": return "gear";
+                case "heal": case "revive": return "heart";
+                case "safe": return "shield";
+                case "equip": case "attack": return "sword";
+                case "hurt": case "defeat": return "target";
+                case "checkpoint": return "flag";
+                case "blast": return "spark";
+                case "boss_bar": case "attitude": return "person";
             }
-            switch (d.category) { case "Characters": return "person"; case "Objects": return "cube"; case "Camera": return "camera"; case "World": return "sun"; case "Player": return "flag"; default: return "spark"; }
+            switch (d.category) { case "Characters": return "person"; case "Objects": return "cube"; case "Fighting": return "sword"; case "Camera": return "camera"; case "World": return "sun"; case "Player": return "flag"; default: return "spark"; }
         }
 
         VisualElement Row(List<StoryAction> list, int index)
@@ -290,7 +298,7 @@ namespace StoryMaker.UI
     /// <summary>Rows like "trust  >=  2".</summary>
     public static class ConditionEditor
     {
-        static readonly Opt[] Kinds = { new Opt("Variable", "Variable"), new Opt("HasItem", "Has item"), new Opt("TriggerFired", "Trigger has run"), new Opt("ObjectVisible", "Is visible"), new Opt("ObjectiveDone", "Objective done"), new Opt("Chance", "Chance") };
+        static readonly Opt[] Kinds = { new Opt("Variable", "Variable"), new Opt("HasItem", "Has item"), new Opt("TriggerFired", "Trigger has run"), new Opt("ObjectVisible", "Is visible"), new Opt("ObjectiveDone", "Objective done"), new Opt("Chance", "Chance"), new Opt("Health", "Health"), new Opt("Defeated", "Is defeated"), new Opt("Holding", "Player holds") };
         static readonly string[] Ops = { "is", "is not", "more than", "at least", "less than", "at most" };
 
         public static void Fill(VisualElement box, List<Condition> list, Func<bool> any, Action<bool> setAny, EditorModel model, IEditorHost host, string triggerId)
@@ -300,7 +308,7 @@ namespace StoryMaker.UI
             foreach (var c in list)
             {
                 var row = Ui.Box("cond");
-                var top = Ui.Box("row", Ui.Dropdown(c.kind.ToString(), Kinds, v => Rebuild("cond kind", () => { c.kind = (CondKind)Enum.Parse(typeof(CondKind), v); c.target = ""; c.value = c.kind == CondKind.Chance ? "50" : "yes"; c.op = CondOp.Equals; })),
+                var top = Ui.Box("row", Ui.Dropdown(c.kind.ToString(), Kinds, v => Rebuild("cond kind", () => { c.kind = (CondKind)Enum.Parse(typeof(CondKind), v); c.target = c.kind == CondKind.Health ? ActionCatalog.Player : ""; c.value = c.kind == CondKind.Chance || c.kind == CondKind.Health ? "50" : "yes"; c.op = c.kind == CondKind.Health ? CondOp.Less : CondOp.Equals; })),
                     Ui.IconBtn("close", () => Rebuild("delete cond", () => list.Remove(c)), null, "tiny"));
                 row.Add(top);
                 void Touch() => model.Touch("cond");
@@ -326,6 +334,16 @@ namespace StoryMaker.UI
                     case CondKind.TriggerFired: row.Add(Ui.Box("row", ArgFields.ObjectPicker(model, host, c.target, o => o.trigger != null, "a trigger", triggerId, v => { c.target = v; Touch(); }), YesNo("has run", "hasn't run"))); break;
                     case CondKind.ObjectVisible: row.Add(Ui.Box("row", ArgFields.ObjectPicker(model, host, c.target, o => o.trigger == null, "an object", triggerId, v => { c.target = v; Touch(); }), YesNo("is visible", "is hidden"))); break;
                     case CondKind.ObjectiveDone: row.Add(Ui.Box("row", Ui.Dropdown(c.target, Opt.List(ActionCatalog.Objectives(model.story)), v => { c.target = v; Touch(); }), YesNo("is done", "isn't done"))); break;
+                    case CondKind.Health:
+                    {
+                        var ops = new List<Opt>();
+                        for (int i = 0; i < 6; i++) ops.Add(new Opt(((CondOp)i).ToString(), Ops[i]));
+                        row.Add(Ui.Box("row", ArgFields.PersonPicker(model, host, c.target, false, triggerId, v => { c.target = v; Touch(); })));
+                        row.Add(Ui.Box("row", Ui.Dropdown(c.op.ToString(), ops, v => { c.op = (CondOp)Enum.Parse(typeof(CondOp), v); Touch(); }), Ui.Input(c.value, v => { c.value = v; Touch(); })));
+                        break;
+                    }
+                    case CondKind.Defeated: row.Add(Ui.Box("row", ArgFields.PersonPicker(model, host, c.target, true, triggerId, v => { c.target = v; Touch(); }), YesNo("is defeated", "isn't defeated"))); break;
+                    case CondKind.Holding: row.Add(Ui.Box("row", ArgFields.WeaponPicker(model, host, c.target, "Any weapon", v => { c.target = v; Touch(); }), YesNo("in hand", "not in hand"))); break;
                     case CondKind.Chance: row.Add(Ui.SliderRow("Percent", Val.Num(c.value), 0, 100, v => { c.value = Val.Str(v); Touch(); })); break;
                 }
                 box.Add(row);
@@ -363,6 +381,7 @@ namespace StoryMaker.UI
                 case ArgKind.Vector: return Ui.Field(arg.label, Ui.Vector(Val.Vec(v), x => set(Val.Str(x)), arg.key == "by" && a.type == "rotate" ? 15 : 0.25f), arg.help);
                 case ArgKind.Variable: return Wrap(VariablePicker(model, v, x => { set(x); model.Edit("var", () => { }, Change.Structure); }));
                 case ArgKind.Item: return Wrap(ItemPicker(model, v, set));
+                case ArgKind.Weapon: return Wrap(WeaponPicker(model, host, v, "Nothing (put it away)", set));
                 case ArgKind.Scene:
                 {
                     var l = new List<Opt>();
@@ -372,7 +391,7 @@ namespace StoryMaker.UI
                     {
                         if (x != "@new") { set(x); return; }
                         StoryDialogs.NewScene(model, (n, place) =>
-                            model.Edit("new scene", () => { var s = StoryFactory.NewScene(n, place); model.story.scenes.Add(s); a.args[arg.key] = s.id; }, Change.Structure));
+                            model.Edit("new scene", () => { var s = StoryFactory.NewScene(n, place); Weapons.Resolve(model.story, s.objects); model.story.scenes.Add(s); a.args[arg.key] = s.id; }, Change.Structure));
                     }));
                 }
                 case ArgKind.Design:
@@ -471,6 +490,30 @@ namespace StoryMaker.UI
                 if (x != "@new") { set(x); return; }
                 Popups.Ask("New item", "What is it called?", "", "Create", n => { var i = new ItemDef { name = n }; model.story.items.Add(i); set(i.id); model.Edit("new item", () => { }, Change.Structure); });
             });
+        }
+
+        /// <summary>The story's weapons, and ready-made ones that are added when chosen.</summary>
+        public static VisualElement WeaponPicker(EditorModel model, IEditorHost host, string v, string none, Action<string> set)
+        {
+            var l = new List<Opt> { new Opt("", none) };
+            foreach (var x in model.story.items) if (x.weapon != null) l.Add(new Opt(x.id, x.name, "In this story", "sword"));
+            l.Add(new Opt("@edit", "Change weapons...", "In this story", "edit"));
+            foreach (var k in Weapons.All) if (!model.story.items.Exists(x => x.weapon != null && x.weapon.look == k.name)) l.Add(new Opt(Weapons.NewItem + k.name, k.name, "Ready-made", "plus"));
+            return Ui.Dropdown(v, l, x =>
+            {
+                if (x == "@edit") { WeaponDialog.Open(model, host, string.IsNullOrEmpty(v) ? null : v); model.Edit("weapon", () => { }, Change.Structure); return; }
+                if (!x.StartsWith(Weapons.NewItem)) { set(x); return; }
+                set(Weapons.ItemFor(model.story, x.Substring(Weapons.NewItem.Length)).id); model.Edit("new weapon", () => { }, Change.Structure);
+            }, none);
+        }
+
+        /// <summary>The player or someone in the scene.</summary>
+        public static VisualElement PersonPicker(EditorModel model, IEditorHost host, string v, bool enemies, string triggerId, Action<string> set)
+        {
+            var l = new List<Opt> { new Opt(ActionCatalog.Player, "Player", "Special", "flag") };
+            if (enemies) l.Add(new Opt(Fighting.Enemies, "Every enemy here", "Special", "people"));
+            foreach (var o in model.scene.objects) if (o.actor != null) l.Add(new Opt(o.id, o.name, "In this scene", "person"));
+            return Ui.Dropdown(v, l, set, "Choose...", () => host.BeginPick("a character", o => o.actor != null, o => { model.Select(triggerId); set(o.id); model.Edit("pick", () => { }, Change.Structure); }));
         }
 
         static void AddFiles(List<Opt> l, IEditorHost host)

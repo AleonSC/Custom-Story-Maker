@@ -133,6 +133,28 @@ namespace StoryMaker.Tests
         }
 
         [Test]
+        public void TryingAgainCarriesOnFromTheCheckpoint()
+        {
+            Story Of(params SceneObject[] l) { var x = new Story(); x.scenes.Add(new StoryScene()); x.scenes[0].objects.AddRange(l); return x; }
+            SceneObject loop = Car(PropMoves.Loop), told = Car(), stopped = Car(), idle = Car();
+            foreach (var o in new[] { loop, told, stopped, idle }) { o.rot = new Vector3(0f, 90.12345f, 0f); PropMoves.Settle(o); }
+            PropMoves.Go(told, told.Path(""), PropMoves.Back, 0.5f); PropMoves.Go(stopped, stopped.Path(""), PropMoves.Once);
+            foreach (var o in new[] { loop, told, stopped, idle }) Run(o, 1.23f);
+            PropMoves.Halt(stopped);
+            var s = Of(loop, told, stopped, idle); var json = StoryJson.ToJson(s); var saved = PropMoves.Save(s);
+            // Twice, as someone may well lose more than once.
+            for (int i = 0; i < 2; i++)
+            {
+                var again = StoryJson.FromJson<Story>(json); PropMoves.Restore(again, saved); var l = again.scenes[0].objects;
+                PropMoves.Go(l[2], l[2].Path(""), PropMoves.Once);
+                foreach (var o in l) Run(o, 1.5f);
+                At(l[0], 10f + 2.73f * 2f, 5f, "Still looping along the same way"); At(l[1], 18f - 2.73f, 5f, "Still going backwards at half speed");
+                At(l[2], 10f + 2.73f * 2f, 5f, "Carries on where it was stopped"); At(l[3], 10f, 5f, "Never started");
+                PropMoves.Go(l[3], l[3].Path(""), PropMoves.Once); Run(l[3], 1f); At(l[3], 12f, 5f, "Starts when told to");
+            }
+        }
+
+        [Test]
         public void TheStepNamesItsRecordingAndWarnsWithoutOne()
         {
             var o = Car(); var scene = new StoryScene(); var s = new Story { startScene = scene.id }; s.scenes.Add(scene); scene.objects.Add(o);

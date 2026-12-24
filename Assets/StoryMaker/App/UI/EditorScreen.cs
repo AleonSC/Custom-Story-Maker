@@ -122,7 +122,7 @@ namespace StoryMaker.UI
             var story = model.story; var tools = host.Tools;
             VisualElement menu = null;
             menu = Ui.Btn("Story", "map", () => Popups.Commands(menu,
-                ("save", "Save", () => host.Save(false)), ("gear", "Story settings", () => StoryDialogs.Settings(model)), ("branch", "Variables", () => StoryDialogs.Variables(model)), ("bag", "Items", () => StoryDialogs.Items(model)),
+                ("save", "Save", () => host.Save(false)), ("gear", "Story settings", () => StoryDialogs.Settings(model, host)), ("branch", "Variables", () => StoryDialogs.Variables(model)), ("bag", "Items", () => StoryDialogs.Items(model, host)), ("sword", "Weapons", () => WeaponDialog.Open(model, host)),
                 (null, null, null), ("question", "Controls and shortcuts", StoryDialogs.Help), ("exit", "Save and close", host.ExitToMenu)));
             saveDot = Ui.Box("save-dot"); menu.Add(saveDot);
             toolbar.Add(menu);
@@ -249,7 +249,7 @@ namespace StoryMaker.UI
             return tile;
         }
 
-        static string IconTone(PaletteEntry e) => e.group == "Areas" ? "blue" : e.group == "Ready-made" ? "amber" : e.group == "Automatic" ? "violet" : e.group == "Lights" ? "amber" : e.group == "Effects" ? "pink" : "green";
+        static string IconTone(PaletteEntry e) => e.group == "Areas" ? "blue" : e.group == "Ready-made" ? "amber" : e.group == "Automatic" ? "violet" : e.group == "Lights" ? "amber" : e.group == "Effects" ? "pink" : e.group == "Fights" ? "red" : "green";
 
         public static void Picture(VisualElement e, string key, Story story)
         {

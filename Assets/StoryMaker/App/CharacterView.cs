@@ -22,6 +22,18 @@ namespace StoryMaker
             public List<(FacePart part, Mesh mesh)> eye;
             public Mesh brow;
             public int users;
+            // The hands closed around something: 1 = right, 2 = left, 3 = both. Made when first needed.
+            readonly Task<SkinPart>[] closing = new Task<SkinPart>[4];
+            readonly Mesh[] closed = new Mesh[4];
+
+            public Mesh Hands(int which, CharacterDef def)
+            {
+                if (closed[which] != null) return closed[which];
+                if (closing[which] == null) { var copy = StoryJson.Clone(def); closing[which] = Task.Run(() => CharacterBuilder.Grip(copy, (which & 1) != 0, (which & 2) != 0)); }
+                if (!closing[which].IsCompleted || closing[which].IsFaulted) return null;
+                closed[which] = Looks.ToMesh(closing[which].Result.mesh, "Hands"); closed[which].bindposes = parts[0].bindposes;
+                return closed[which];
+            }
 
             public bool Ready()
             {
@@ -45,6 +57,7 @@ namespace StoryMaker
                 foreach (var m in parts) Object.Destroy(m);
                 foreach (var (_, m) in eye) Object.Destroy(m);
                 Object.Destroy(brow);
+                foreach (var m in closed) if (m != null) Object.Destroy(m);
             }
         }
 
@@ -113,9 +126,9 @@ namespace StoryMaker
         public float groundSpeed;                       // metres per second while a gait is set
         public bool talking;
         public Vector3? lookAt;
-        string playing; float playLeft;
-        string lastState = "";
-        float time, phase, blend = 1f, blink = 2f, talkClock, mouthClock;
+        string playing; float playLeft; int strikes;
+        string lastState = "", lastPose = "";
+        float since, struck, turned, time, phase, blend = 1f, blink = 2f, talkClock, mouthClock;
         readonly BodyPose pose = new BodyPose(), upper = new BodyPose();
         readonly Quaternion[] now = new Quaternion[Skeleton.Count], from = new Quaternion[Skeleton.Count];
         Vector3 hipsNow, hipsFrom;
@@ -140,7 +153,7 @@ namespace StoryMaker
 
         public void Dispose()
         {
-            ClearBuilt(); ClearExtras();
+            ClearBuilt(); ClearExtras(); ClearHeld();
             foreach (var m in materials.Values) Object.Destroy(m);
             materials.Clear();
             Object.Destroy(lips); Object.Destroy(inside);
@@ -175,14 +188,15 @@ namespace StoryMaker
             return c;
         }
 
-        public void SetAlpha(float a) { if (Mathf.Approximately(a, alpha)) return; alpha = a; Recolor(); }
+        public void SetAlpha(float a) { if (Mathf.Approximately(a, alpha)) return; alpha = a; Recolor(); PaintHeld(); }
 
         /// <summary>Hides the body but keeps its shadow, for the first-person view.</summary>
         public void ShadowOnly(bool on)
         {
             if (bodyless == on) return;
             bodyless = on;
-            foreach (var r in renderers) if (r != null) r.shadowCastingMode = on ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+            foreach (var r in renderers) if (r != null) r.shadowCastingMode = on && r != hands ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+            ShowHands();
         }
 
         void Recolor()
@@ -203,7 +217,7 @@ namespace StoryMaker
         void ClearBuilt()
         {
             foreach (var g in built) Object.Destroy(g);
-            built.Clear(); lids.Clear(); browsR.Clear();
+            built.Clear(); lids.Clear(); browsR.Clear(); hands = null;
             renderers.RemoveAll(r => r == null || !extras.Contains(r.gameObject));
         }
 
@@ -241,7 +255,11 @@ namespace StoryMaker
                 r.localBounds = new Bounds(Vector3.zero, Vector3.one * 2.6f);
                 r.sharedMaterial = Mat(m.parts[i].slot, m.parts[i].smooth, m.parts[i].metallic);
                 Keep(r); built.Add(g);
+                if (g.name == "Hands") { hands = r; openHands = shown.parts[i]; r.shadowCastingMode = ShadowCastingMode.On; }
             }
+            upperArm = (m.bindPos[(int)StoryMaker.Bone.ForearmR] - m.bindPos[(int)StoryMaker.Bone.UpperArmR]).magnitude;
+            foreArm = (m.bindPos[(int)StoryMaker.Bone.HandR] - m.bindPos[(int)StoryMaker.Bone.ForearmR]).magnitude;
+            palm = CharacterBuilder.Palm(def); PlaceHeld(); ShowHands();
 
             var f = m.face;
             var holder = new GameObject("Face").transform;
@@ -316,6 +334,198 @@ namespace StoryMaker
         public Transform PartTransform(string id) { foreach (var g in extras) if (g != null && g.name == id) return g.transform; return null; }
         public string PartFrom(Collider c) => c != null && extras.Contains(c.gameObject) ? c.gameObject.name.Replace(" mirror", "") : null;
 
+        // ---- Weapons ----
+
+        public bool ready;                              // weapon up, or fists
+        public bool fists;                              // fights without a weapon
+        public bool down;                               // defeated, so the eyes stay shut
+        public Vector3? aimAt;
+        public float stride;                            // degrees between where they face and where they go
+        WeaponDef held; WeaponKind heldKind = Weapons.Fists; List<SceneObject> heldLook; float drawn = 1f, kick;
+        Transform holder; readonly List<(Renderer r, SurfaceDef look)> heldParts = new List<(Renderer, SurfaceDef)>();
+        SkinnedMeshRenderer hands; Mesh openHands; int handsShown;
+        readonly Renderer[] forearms = new Renderer[2]; Material sleeve;
+        Vector3 palm; float upperArm = 0.27f, foreArm = 0.25f, lift, calm;
+        bool viewed;
+
+        public WeaponKind HeldKind => heldKind;
+        public bool Armed => held != null;
+
+        /// <summary>Puts a weapon in the right hand. Null for nothing.</summary>
+        public void Wield(WeaponDef w, Story story)
+        {
+            ClearHeld();
+            held = w; heldKind = Weapons.KindOf(w, story); drawn = 0f; kick = 0f;
+            heldLook = Weapons.Parts(w, story);
+            if (heldLook != null)
+            {
+                holder = new GameObject("Held").transform;
+                holder.SetParent(bones[(int)StoryMaker.Bone.HandR], false);
+                // The look's own turn is its author's business; where it stood in the room isn't.
+                var middle = new GameObject("Look").transform;
+                middle.SetParent(holder, false);
+                var made = new Dictionary<string, Transform>();
+                foreach (var o in heldLook)
+                {
+                    var g = new GameObject(o.name).transform;
+                    bool top = !made.TryGetValue(o.parent ?? "", out var parent);
+                    g.SetParent(top ? middle : parent, false);
+                    bool first = o == heldLook[0];
+                    g.localPosition = first ? Vector3.zero : top ? o.pos - heldLook[0].pos : o.pos;
+                    g.localRotation = first ? Quaternion.identity : MathX.Euler(o.rot); g.localScale = o.scale;
+                    made[o.id] = g;
+                    if (o.shape == null) continue;
+                    g.gameObject.AddComponent<MeshFilter>().sharedMesh = Looks.Shape(o.shape.shape);
+                    var r = g.gameObject.AddComponent<MeshRenderer>();
+                    r.sharedMaterial = Looks.Surface(null, o.shape.surface, alpha);
+                    heldParts.Add((r, o.shape.surface));
+                }
+            }
+            PlaceHeld(); ShowHands();
+        }
+
+        void ClearHeld()
+        {
+            foreach (var (r, _) in heldParts) if (r != null) Object.Destroy(r.sharedMaterial);
+            heldParts.Clear();
+            if (holder != null) Object.Destroy(holder.gameObject);
+            holder = null; held = null; heldKind = Weapons.Fists;
+            for (int i = 0; i < 2; i++) { if (forearms[i] != null) Object.Destroy(forearms[i].gameObject); forearms[i] = null; }
+            Object.Destroy(sleeve); sleeve = null;
+        }
+
+        void PaintHeld() { foreach (var (r, look) in heldParts) r.sharedMaterial = Looks.Surface(r.sharedMaterial, look, alpha); }
+
+        /// <summary>The weapon keeps its real size however big or small the person is.</summary>
+        float HeldSize => held == null ? 1f : Mathf.Clamp(held.size, 0.05f, 10f) / (shown != null ? shown.model.scale : 1f);
+
+        void PlaceHeld()
+        {
+            if (holder == null) return;
+            holder.localPosition = Holding.Origin(heldKind, palm, HeldSize); holder.localRotation = Holding.InHand(heldKind.hold); holder.localScale = Vector3.one * HeldSize;
+        }
+
+        /// <summary>Hides what is in their hand for a moment, for things that have just been thrown.</summary>
+        public void Empty(bool on) { if (holder != null) holder.gameObject.SetActive(!on); }
+
+        /// <summary>Where shots come out.</summary>
+        public Vector3 Muzzle => holder != null ? holder.TransformPoint(heldKind.muzzle) : bones[(int)StoryMaker.Bone.HandR].position;
+        public Vector3 Pointing => holder != null ? holder.TransformDirection(Vector3.right) : root.forward;
+        public void Kick(float strength) => kick = Mathf.Min(1.5f, kick + strength);
+
+        /// <summary>Open or closed hands, and whether the first-person arms are there.</summary>
+        void ShowHands()
+        {
+            if (hands == null) return;
+            int want = 0;
+            if (held != null) want = 1 | (heldKind.hold != Hold.Blade && heldKind.hold != Hold.Staff && heldKind.hold != Hold.Thrown && (lift > 0.2f || Holding.IsLong(heldKind) || viewed) && !(viewed && heldKind.hold == Hold.Bow) ? 2 : 0);
+            else if (fists && ready) want = 3;
+            var m = want == 0 ? openHands : shown.Hands(want, def);
+            handsShown = m == null ? -1 : want;
+            if (m == null) m = openHands;
+            if (hands.sharedMesh != m) hands.sharedMesh = m;
+            bool see = viewed && (held != null || fists && ready);
+            hands.shadowCastingMode = bodyless && !see ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+            for (int i = 0; i < 2; i++)
+            {
+                if (see && forearms[i] == null)
+                {
+                    if (sleeve == null) sleeve = Looks.Plain(null, CharacterBuilder.Sleeve(def, CharacterCatalog.Style(def, "top")) > 0.75f ? CharacterCatalog.Color(def, "top") : CharacterCatalog.Color(def, "skin"), 0.3f, 0f);
+                    forearms[i] = Looks.Attach(bones[(int)(i == 0 ? StoryMaker.Bone.ForearmR : StoryMaker.Bone.ForearmL)], "Forearm", Looks.Shape("Cut cone"), sleeve);
+                    var t = forearms[i].transform;
+                    t.localPosition = new Vector3(0, -foreArm * 0.5f, 0); t.localRotation = Quaternion.Euler(180, 0, 0); t.localScale = new Vector3(0.1f, foreArm, 0.1f);
+                    // Rounds off the wrist, so it can bend without a gap.
+                    var joint = Looks.Attach(t, "Wrist", Looks.Shape("Sphere"), sleeve).transform;
+                    joint.localPosition = new Vector3(0, 0.5f, 0); joint.localScale = new Vector3(0.57f, 0.064f / foreArm, 0.57f);
+                }
+                if (forearms[i] != null) forearms[i].gameObject.SetActive(see && (i == 0 || (want & 2) != 0));
+            }
+        }
+
+        Vector3 Shoulder(StoryMaker.Bone b) => scaler.InverseTransformPoint(bones[(int)b].position);
+
+        /// <summary>After the pose: puts the hands where the weapon needs them.</summary>
+        void HoldUp(float dt)
+        {
+            if (viewed) { viewed = false; for (int i = 0; i < 2; i++) { int b = (int)(i == 0 ? StoryMaker.Bone.UpperArmR : StoryMaker.Bone.UpperArmL); bones[b].localPosition = armHome[i]; } }
+            drawn = Mathf.MoveTowards(drawn, 1f, dt / 0.25f); kick = Mathf.MoveTowards(kick, 0f, dt / 0.16f * Mathf.Max(0.3f, kick));
+            bool points = held != null && Holding.Points(heldKind.hold);
+            lift = Mathf.MoveTowards(lift, ready && points ? 1f : 0f, dt / 0.18f);
+            bool own = playing == null && (ready || gait != null && gait != "Fall" || gait == null && anim == "Idle") || playing == "Hurt";
+            calm = Mathf.MoveTowards(calm, own && !down ? 1f : 0f, dt / 0.2f);
+            ShowHands();
+            if (held == null) return;
+            Vector3 r = Shoulder(StoryMaker.Bone.UpperArmR), l = Shoulder(StoryMaker.Bone.UpperArmL);
+            float reach = (upperArm + foreArm) / 0.515f, weight; var dir = Vector3.forward;
+            if (aimAt.HasValue)
+            {
+                var d = scaler.InverseTransformPoint(aimAt.Value) - (r + l) / 2;
+                float yaw = Mathf.Clamp(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, -50f, 50f), pitch = Mathf.Clamp(-Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg, -65f, 60f);
+                dir = MathX.Euler(pitch, yaw, 0) * Vector3.forward;
+            }
+            bool two = true;
+            if (playing != null && Holding.Strike(playing, r, l, dir, reach, struck, out var f, out weight)) two = false;
+            else
+            {
+                bool carry = Holding.Carry(heldKind.hold, r, l, reach, out var low);
+                var aim = Holding.Aim(heldKind.hold, r, l, dir, reach);
+                if (kick > 0f) aim = new Holding.Frame(aim.grip + (aim.up * 0.02f - aim.dir * 0.05f) * kick, aim.dir + aim.up * (0.12f * kick), aim.up);
+                f = carry ? Holding.Frame.Lerp(low, aim, lift) : aim;
+                weight = carry ? calm : calm * lift;
+            }
+            if (weight > 0.001f) Bend(f, r, l, two, weight);
+        }
+
+        void Bend(Holding.Frame f, Vector3 r, Vector3 l, bool two, float weight)
+        {
+            var h = Holding.Reach(heldKind, f, HeldSize, palm, r, l, upperArm, foreArm, two);
+            Arm(StoryMaker.Bone.UpperArmR, h.right, h.rightHand, weight);
+            if (h.useLeft) Arm(StoryMaker.Bone.UpperArmL, h.left, h.leftHand, weight);
+        }
+
+        void Arm(StoryMaker.Bone b, ArmReach.Bend x, Quaternion hand, float weight)
+        {
+            var space = scaler.rotation; int i = (int)b;
+            bones[i].rotation = Quaternion.Slerp(bones[i].rotation, space * x.upper, weight);
+            bones[i + 1].rotation = Quaternion.Slerp(bones[i + 1].rotation, space * x.lower, weight);
+            bones[i + 2].rotation = Quaternion.Slerp(bones[i + 2].rotation, space * hand, weight);
+        }
+
+        readonly Vector3[] armHome = new Vector3[2];
+
+        /// <summary>First person: arms and weapon in front of the camera. Call after the camera has moved.</summary>
+        public void InView(Transform eye, float sway)
+        {
+            if (shown == null || held == null && !(fists && ready)) return;
+            if (!viewed) for (int i = 0; i < 2; i++) armHome[i] = bones[(int)(i == 0 ? StoryMaker.Bone.UpperArmR : StoryMaker.Bone.UpperArmL)].localPosition;
+            viewed = true;
+            ShowHands();
+            string strike = PoseNames.IsFight(playing) && playing != "Hurt" ? playing : null; float t = struck;
+            float k = shown.model.scale;
+            Vector3 At(Vector3 p) => scaler.InverseTransformPoint(eye.TransformPoint(p * k));
+            Vector3 Way(Vector3 d) => scaler.InverseTransformDirection(eye.TransformDirection(d));
+            var v = Holding.View(heldKind, strike, t, Mathf.Min(1f, kick));
+            v.grip += new Vector3(Mathf.Sin(phase) * 0.012f, Mathf.Sin(phase * 2f) * 0.007f, 0) * sway + Vector3.down * (0.3f * (1f - drawn) * (1f - drawn));
+            var f = new Holding.Frame(At(v.grip), Way(v.dir), Way(v.up));
+            // The shoulders come along if an arm would otherwise be too short. Nobody can see them.
+            float longest = (upperArm + foreArm) * 0.93f;
+            Vector3 Move(StoryMaker.Bone b, Vector3 from, Vector3 to)
+            {
+                var s = At(from); var d = to - s;
+                if (d.magnitude > longest) s = to - d.normalized * longest;
+                bones[(int)b].position = scaler.TransformPoint(s);
+                return s;
+            }
+            var turn = f.Rotation;
+            var r = Move(StoryMaker.Bone.UpperArmR, new Vector3(0.2f, -0.3f, -0.05f), f.grip);
+            var l = Move(StoryMaker.Bone.UpperArmL, new Vector3(-0.2f, -0.3f, -0.05f), held == null ? At(Holding.LeftFist(strike, t)) : f.grip + turn * ((heldKind.support - heldKind.grip) * HeldSize));
+            // The hand on a bowstring would be in front of the eyes, so it stays out of view.
+            bool two = held == null || heldKind.hold != Hold.Bow;
+            if (!two) bones[(int)StoryMaker.Bone.UpperArmL].position = eye.position - eye.up * 2f;
+            Bend(f, r, l, two, 1f);
+            if (held == null) { var b = Holding.Fist(l, At(Holding.LeftFist(strike, t)), -1, upperArm, foreArm, palm, out var hand); Arm(StoryMaker.Bone.UpperArmL, b, hand, 1f); }
+        }
+
         // ---- Doing things ----
 
         /// <param name="seconds">0 = until something else is played.</param>
@@ -324,6 +534,8 @@ namespace StoryMaker
             if (seconds <= 0f) { anim = name; playing = null; return; }
             playing = name; playLeft = seconds;
         }
+        /// <summary>An attack, which starts again if the same one is still going.</summary>
+        public void Strike(string name, float seconds) { playing = name; playLeft = seconds; strikes++; struck = 0f; }
         public void StopPlaying() { playing = null; }
         public string Playing => playing;
 
@@ -344,9 +556,12 @@ namespace StoryMaker
         void Pose(float dt)
         {
             var m = shown.model;
-            string action = playing ?? anim;
-            bool moving = gait != null;
-            string state = moving ? gait + (playing != null && !PoseNames.IsHeld(playing) ? "+" + playing : "") : action;
+            bool up = ready && (held != null || fists);
+            string stance = up ? held == null ? "Guard" : Holding.Points(heldKind.hold) ? "Aim" : "On guard" : null, over = playing ?? stance;
+            string action = over ?? anim;
+            bool moving = gait != null, overlay = moving && over != null && !PoseNames.IsHeld(over);
+            string state = moving ? gait + (overlay ? "+" + over : "") : action;
+            if (PoseNames.IsFight(playing)) state += strikes;
             if (state != lastState)
             {
                 bool first = lastState.Length == 0;
@@ -359,22 +574,31 @@ namespace StoryMaker
             if (moving)
             {
                 float cycle = (gait == "Run" ? 3.0f : gait == "Sneak" ? 1.5f : 1.58f) * m.scale;
-                phase = Mathf.Repeat(phase + groundSpeed * dt / cycle * 2f * Mathf.PI, 2f * Mathf.PI);
+                phase = Mathf.Repeat(phase + (Mathf.Abs(stride) > 100f ? -1f : 1f) * groundSpeed * dt / cycle * 2f * Mathf.PI, 2f * Mathf.PI);
             }
-            PoseLibrary.Evaluate(moving ? gait : action, time, phase, pose);
-            if (moving && playing != null && !PoseNames.IsHeld(playing))
+            if (state != lastPose) { lastPose = state; if (overlay) since = 0f; }
+            since += dt; struck += dt;
+            bool fight = PoseNames.IsFight(playing);                    // keeps its own time, so starting to walk doesn't start it again
+            PoseLibrary.Evaluate(moving ? gait : action, fight ? struck : time, phase, pose);
+            if (overlay)
             {
-                PoseLibrary.Evaluate(playing, time, phase, upper);
+                PoseLibrary.Evaluate(over, fight ? struck : since, phase, upper);
                 for (int i = (int)StoryMaker.Bone.Spine; i <= (int)StoryMaker.Bone.HandR; i++) pose.rot[i] = upper.rot[i];
             }
 
-            blend = Mathf.Min(1f, blend + dt / 0.25f);
+            // Walking sideways or backwards: the legs turn the way they go and the chest stays put.
+            float side = !moving ? 0f : Mathf.Abs(stride) > 100f ? stride - 180f * Mathf.Sign(stride) : stride;
+            turned = Mathf.MoveTowards(turned, side * 0.8f, 400f * dt);
+            if (turned != 0f) { pose.rot[0].y += turned; pose.rot[(int)StoryMaker.Bone.Spine].y -= turned; }
+
+            blend = Mathf.Min(1f, blend + dt / (PoseNames.IsFight(playing) ? 0.07f : 0.25f));
             float k = blend * blend * (3f - 2f * blend);
             hipsNow = Vector3.Lerp(hipsFrom, pose.hips, k);
             for (int i = 0; i < now.Length; i++) now[i] = Quaternion.Slerp(from[i], MathX.Euler(pose.rot[i]), k);
             bones[0].localPosition = m.bindPos[0] + hipsNow * m.hipHeight;
             for (int i = 0; i < now.Length; i++) bones[i].localRotation = now[i];
             LookAround(dt, action);
+            HoldUp(dt);
         }
 
         void LookAround(float dt, string action)
@@ -401,7 +625,7 @@ namespace StoryMaker
             if (blink < -0.16f) blink = UnityEngine.Random.Range(1.8f, 5.5f);
             float open = blink < 0f ? 0f : 1f, talk = 0f;
             string action = playing ?? anim;
-            if (action == "Sleep") open = 0f;
+            if (action == "Sleep" || down) open = 0f;
             if (talking || action == "Sing" || action == "Laugh")
             {
                 talkClock += dt;

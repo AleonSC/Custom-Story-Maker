@@ -152,7 +152,13 @@ namespace StoryMaker
                 var t = Make.Obj(ObjKind.Text, "Sign text", pos, default, parent); t.text = new TextDef { text = text, size = size, color = Hex.Parse(color) };
                 return Add(t);
             }
-            public SceneObject Add(SceneObject o) { if (string.IsNullOrEmpty(o.parent)) { o.parent = root; o.pos += at; } list.Add(o); return o; }
+            public SceneObject Add(SceneObject o)
+            {
+                if (string.IsNullOrEmpty(o.parent)) { o.parent = root; o.pos += at; }
+                // "Disappear" with nothing named means the whole piece.
+                if (o.trigger != null) ActionCatalog.Walk(o.trigger.actions, a => { if (a.type == "hide" && a.Str("what") == "") a.args["what"] = root; });
+                list.Add(o); return o;
+            }
         }
 
         static void Piece(string category, string name, Action<B> build) =>
@@ -160,7 +166,7 @@ namespace StoryMaker
 
         static SetPieces()
         {
-            AddPlaces(); AddSpacePlaces(); AddForest();
+            AddPlaces(); AddSpacePlaces(); AddForest(); AddWeapons();
 
             // ---- Furniture ----
             Piece("Furniture", "Table", b =>

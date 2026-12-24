@@ -28,10 +28,15 @@ namespace StoryMaker
                     break;
                 case "Set pieces":
                     foreach (var p in story.pieces) l.Add(new PaletteEntry { name = p.name, group = "Saved by you", pictureKey = "own:" + p.id, build = () => StoryJson.CopyObjects(p.objects, out _) });
-                    foreach (var p in SetPieces.All) l.Add(new PaletteEntry { name = p.name, group = p.category, pictureKey = (p.category == SetPieces.PlaceCategory ? "place:" : "piece:") + p.name, build = p.build });
+                    foreach (var p in SetPieces.All) l.Add(p.category == Weapons.Category ? new PaletteEntry { name = p.name, group = "Weapons to pick up", pictureKey = "piece:" + p.name, build = () => SetPieces.PickUp(p.name) } : new PaletteEntry { name = p.name, group = p.category, pictureKey = (p.category == SetPieces.PlaceCategory ? "place:" : "piece:") + p.name, build = p.build });
                     break;
                 case "People":
                     foreach (var c in story.characters) l.Add(new PaletteEntry { name = c.name, group = "Your characters", pictureKey = "person:" + c.id, build = () => One(NewPerson(c)) });
+                    var cast = story.characters.FindAll(c => c.id != story.player.design); if (cast.Count == 0) cast = story.characters;
+                    if (cast.Count == 0) break;
+                    var one = cast[cast.Count - 1];
+                    foreach (var (name, weapon, fight) in new[] { ("Enemy: unarmed", "", "Attack on sight"), ("Enemy: pistol", "Pistol", "Attack on sight"), ("Enemy: rifle", "Rifle", "Attack on sight"), ("Enemy: sword", "Sword", "Attack on sight"), ("Friend: pistol", "Pistol", "Help the player"), ("Friend: sword", "Sword", "Help the player") })
+                        l.Add(new PaletteEntry { name = name, group = "Fighters (change their look afterwards)", pictureKey = "person:" + one.id, build = () => One(NewFighter(one, name, weapon, fight)) });
                     break;
                 case "Triggers":
                     foreach (var t in Triggers) l.Add(new PaletteEntry { name = t.name, group = t.group, icon = t.icon, hint = t.hint, build = () => One(t.build(story)) });
@@ -62,6 +67,15 @@ namespace StoryMaker
             return o;
         }
 
+        static SceneObject NewFighter(CharacterDef c, string name, string weapon, string fight)
+        {
+            var o = NewPerson(c);
+            o.name = name.Split(new[] { " with", "," }, StringSplitOptions.None)[0];
+            o.actor.weapon = weapon.Length > 0 ? Weapons.NewItem + weapon : ""; o.actor.fight = fight;
+            if (fight == "Help the player") o.actor.behaviour = "Follow player";
+            return o;
+        }
+
         sealed class Preset { public string name, group, icon, hint; public Func<Story, SceneObject> build; }
         sealed class Extra { public string name, group, icon, hint; public Func<SceneObject> build; }
 
@@ -73,7 +87,7 @@ namespace StoryMaker
         }
         static SceneObject Point(string name, TriggerWhen when, params StoryAction[] actions) => Area(name, when, "#B79AFF", Vector3.one * 0.8f, actions);
 
-        const string Walk = "#38C6F4", Press = "#FFC24B";
+        const string Walk = "#38C6F4", Press = "#FFC24B", Red = "#FF6B5E";
         static readonly Preset[] Triggers =
         {
             new Preset { name = "Walk-in area", group = "Areas", icon = "area", hint = "Runs when the player walks in", build = _ => Area("Walk-in area", TriggerWhen.PlayerEnters, Walk, V(3, 2, 3)) },
@@ -105,6 +119,33 @@ namespace StoryMaker
             new Preset { name = "Something drives off", group = "Ready-made", icon = "film", hint = "Moves a prop the way you drive or fly it", build = _ => Area("Something drives off", TriggerWhen.PlayerEnters, Walk, V(4, 2, 2), Do("path")) },
             new Preset { name = "Jump scare", group = "Ready-made", icon = "bolt", hint = "Something bursts out", build = _ => Area("Jump scare", TriggerWhen.PlayerEnters, Walk, V(3, 2, 2), Do("show", "style", "Instant"), Do("sound", "sound", "Scare", "volume", "1"), Do("shake", "strength", "1.5"), Do("wait", "seconds", "1.2"), Do("hide", "style", "Instant")) },
             new Preset { name = "Ending", group = "Ready-made", icon = "flag", hint = "Finishes the story", build = _ => Area("Ending", TriggerWhen.PlayerEnters, Walk, V(3, 2, 3), Do("fade", "to", "Black"), Do("end")) },
+            new Preset { name = "Danger zone", group = "Fights", icon = "warn", hint = "Hurts anyone who stands in it", build = _ =>
+            {
+                var o = Area("Danger zone", TriggerWhen.PlayerEnters, Red, V(3, 1.5f, 3), Do("hurt", "who", ActionCatalog.Activator, "amount", "10"));
+                o.trigger.once = false; o.trigger.again = true; o.trigger.cooldown = 1;
+                return o;
+            } },
+            new Preset { name = "Healing spot", group = "Fights", icon = "heart", hint = "Press E to get health back", build = _ =>
+            {
+                var o = Area("Healing spot", TriggerWhen.Interact, Press, V(2, 2, 2), Do("heal"), Do("sound", "sound", "Success", "volume", "0.5"));
+                o.trigger.prompt = "Heal"; o.trigger.once = false;
+                return o;
+            } },
+            new Preset { name = "Can be shot", group = "Fights", icon = "target", hint = "Runs when a shot or swing hits it", build = _ =>
+            {
+                var o = Area("Can be shot", TriggerWhen.AreaHit, Red, V(1, 1, 1), Do("sound", "sound", "Glass break"), Do("hide", "style", "Puff of smoke"));
+                return o;
+            } },
+            new Preset { name = "Someone is defeated", group = "Fights", icon = "sword", hint = "Pick who under \"Who\"", build = _ => { var o = Point("Someone is defeated", TriggerWhen.Defeated, Do("subtitle", "text", "They won't be getting up any time soon.")); o.trigger.activator = TriggerActivator.AnyCharacter; return o; } },
+            new Preset { name = "Every enemy defeated", group = "Fights", icon = "flag", hint = "Runs once the scene is safe", build = _ =>
+            {
+                var o = Point("Every enemy defeated", TriggerWhen.ConditionsMet, Do("wait", "seconds", "1"), Do("title", "title", "Area clear", "sub", "", "seconds", "3"), Do("sound", "sound", "Success"));
+                o.trigger.conditions.Add(new Condition { kind = CondKind.Defeated, target = Fighting.Enemies, value = "yes" });
+                return o;
+            } },
+            new Preset { name = "Ambush", group = "Fights", icon = "eye", hint = "A hidden enemy jumps out", build = _ => Area("Ambush", TriggerWhen.PlayerEnters, Walk, V(4, 2, 2), Do("show", "style", "Puff of smoke"), Do("sound", "sound", "Suspense hit")) },
+            new Preset { name = "Boss fight", group = "Fights", icon = "person", hint = "Shows a big health bar and starts the fight", build = _ => Area("Boss fight", TriggerWhen.PlayerEnters, Walk, V(5, 2, 2), Do("boss_bar"), Do("attitude", "fight", "Attack on sight"), Do("music", "music", "Battle")) },
+            new Preset { name = "Checkpoint", group = "Fights", icon = "save", hint = "\"Try again\" comes back to here", build = _ => Area("Checkpoint", TriggerWhen.PlayerEnters, Walk, V(4, 2, 2), Do("checkpoint")) },
             new Preset { name = "Scene starts", group = "Automatic", icon = "play", hint = "Runs as soon as the scene opens", build = _ => Point("Scene starts", TriggerWhen.SceneStarts) },
             new Preset { name = "Timer", group = "Automatic", icon = "clock", hint = "Runs after some seconds", build = _ => Point("Timer", TriggerWhen.Timer) },
             new Preset { name = "When true", group = "Automatic", icon = "check", hint = "Runs when conditions are met", build = _ => { var o = Point("When true", TriggerWhen.ConditionsMet); o.trigger.conditions.Add(new Condition()); return o; } },

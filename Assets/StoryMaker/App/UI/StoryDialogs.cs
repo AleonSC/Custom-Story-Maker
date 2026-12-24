@@ -8,7 +8,7 @@ namespace StoryMaker.UI
     /// <summary>Story-wide windows: settings, variables, items, cast, problem checker and help.</summary>
     public static class StoryDialogs
     {
-        public static void Settings(EditorModel m)
+        public static void Settings(EditorModel m, IEditorHost host)
         {
             var s = m.story; var p = s.player;
             void Touch(string k) => m.Touch("story." + k);
@@ -27,6 +27,13 @@ namespace StoryMaker.UI
             box.Add(Ui.SliderRow("Running speed", p.runSpeed, 1, 15, v => { p.runSpeed = v; Touch("run"); }, 5.2f));
             box.Add(Ui.ToggleRow("Can jump", p.canJump, v => { p.canJump = v; Touch("canjump"); }));
             box.Add(Ui.SliderRow("Jump height", p.jumpHeight, 0.2f, 5, v => { p.jumpHeight = v; Touch("jump"); }, 1.1f));
+            box.Add(Ui.Text("Fighting", "sub-title"));
+            box.Add(Ui.SliderRow("Health", p.health, 1, 1000, v => { p.health = v; Touch("health"); }, 100));
+            box.Add(Ui.SliderRow("Heals by itself", p.regen, 0, 50, v => { p.regen = v; Touch("regen"); }, 0, "Health a second, once nothing has hurt them for 5 seconds. 0 = never."));
+            box.Add(Ui.Field("Starts with", ArgFields.WeaponPicker(m, host, p.weapon, "No weapon", v => { p.weapon = v; Touch("weapon"); })));
+            box.Add(Ui.ToggleRow("Can punch", p.canPunch, v => { p.canPunch = v; Touch("punch"); }, "Fights with bare hands when no weapon is out."));
+            box.Add(Ui.DropRow("Health bars", p.healthBar, Opt.List(Fighting.HealthBars), v => { p.healthBar = v; Touch("bar"); }));
+            box.Add(Ui.DropRow("When defeated", p.onDefeat, Opt.List(Fighting.PlayerDefeats), v => { p.onDefeat = v; Touch("ondefeat"); }, "\"Try again\" goes back to the last checkpoint. Every scene starts with one."));
             Popups.Dialog("Story settings", box);
         }
 
@@ -107,7 +114,7 @@ namespace StoryMaker.UI
 
         // ---- Items ----
 
-        public static void Items(EditorModel m)
+        public static void Items(EditorModel m, IEditorHost host)
         {
             var box = Ui.Scroll("dialog-scroll");
             void Fill()
@@ -116,9 +123,12 @@ namespace StoryMaker.UI
                 box.Add(Ui.Text("Things the player can carry. Give and take them with actions, and use \"Has item\" in conditions.", "dim wrap pad"));
                 foreach (var i in m.story.items)
                 {
+                    if (i.weapon != null) continue;
                     box.Add(Ui.Box("table-row", Ui.Color(i.color, c => { i.color = c; m.Touch("item.c"); }), Ui.Input(i.name, x => { i.name = x; m.Touch("item.n"); }, false, "Name"), Ui.Input(i.description, x => { i.description = x; m.Touch("item.d"); }, false, "Description"),
                         Ui.IconBtn("trash", () => { m.Edit("item del", () => m.story.items.Remove(i), Change.Structure); Fill(); }, null, "tiny")));
                 }
+                int weapons = m.story.items.FindAll(i => i.weapon != null).Count;
+                box.Add(Ui.Btn(weapons == 0 ? "Weapons" : "Weapons (" + weapons + ")", "sword", () => WeaponDialog.Open(m, host), "wide"));
                 box.Add(Ui.Btn("Add item", "plus", () => { m.Edit("item add", () => m.story.items.Add(new ItemDef { name = "Item " + (m.story.items.Count + 1) }), Change.Structure); Fill(); }, "wide"));
             }
             Fill();
@@ -205,6 +215,7 @@ namespace StoryMaker.UI
             Block("Looking around", "Right-drag", "Look", "WASD / QE", "Fly while holding right mouse (Shift = faster)", "Middle-drag", "Slide sideways", "Scroll", "Zoom", "Alt + drag", "Orbit", "F", "Focus on the selection");
             Block("Editing", "Q W E R", "Select, move, rotate, resize", "Click / Shift", "Select / add to selection", "Double-click", "Select one part inside a group", "Drag a box", "Select several (Select tool)", "G / X / H", "Snapping / directions / helpers", "T", "See inside: hide roofs", "Ctrl + D", "Duplicate", "Ctrl + C / V", "Copy / paste (also between stories)", "Ctrl + G", "Group (Ctrl + Shift + G to ungroup)", "Del", "Delete", "Ctrl + Z / Y", "Undo / redo", "Page Up / Down", "Raise / lower", "End", "Drop to the ground");
             Block("Playing", "F5 / F6", "Play from the start / from here", "WASD, Shift, Space", "Walk, run, jump", "E", "Use", "V", "Switch first / third person", "Esc", "Pause, or back to the editor");
+            Block("Fighting", "Left / right mouse", "Attack / take aim", "1 to 9, Q", "Pick a weapon, or put it away", "R", "Reload");
             Block("Recording a camera", "R", "Start and stop", "Mouse, WASD", "Look, move", "E / Q", "Up / down", "Scroll", "Zoom", "Shift / C", "Fast / slow", "Esc", "Leave without saving");
             Block("Recording a prop", "R", "Start and stop", "W / S, A / D", "Drive: go, steer", "WASD, E / Q", "Fly: move, up / down", "Right mouse", "Fly: hold to turn it", "Shift / C", "Fast / slow", "Esc", "Leave without saving");
             Popups.Dialog("Controls", box);

@@ -23,6 +23,22 @@ namespace StoryMaker
         void ObjectivesChanged();
         void ItemsChanged();
         void Problem(string message, Exception error);
+        /// <summary>Someone lost health, got some back, or was brought back.</summary>
+        void HealthChanged(string who, float change, string by);
+        /// <summary>Someone has no health left. "next" is whatever that set off.</summary>
+        void Defeated(string who, string by, List<Flow> next);
+        void WeaponChanged(string who);
+    }
+
+    /// <summary>How someone is doing. Remembered when the player goes to another scene and comes back.</summary>
+    public sealed class Vital { public float health = 100f, max = 100f; public bool safe, down; }
+
+    /// <summary>Everything a running story remembers, so it can carry on from a checkpoint.</summary>
+    public sealed class StorySave
+    {
+        public Dictionary<string, string> vars; public Dictionary<string, int> items; public List<Objective> objectives;
+        public HashSet<string> everRun, spent, usedChoices; public Dictionary<string, bool> switched;
+        public Dictionary<string, Vital> vitals; public bool controlsLocked, started;
     }
 
     public sealed class DialogueRequest
@@ -98,7 +114,8 @@ namespace StoryMaker
         public bool DialogueOpen { get; private set; }
         public bool controlsLocked;
         public bool InCutscene => cutscenes > 0;
-        public bool PlayerFrozen => controlsLocked || InCutscene || DialogueOpen || Ended;
+        public bool PlayerFrozen => controlsLocked || InCutscene || DialogueOpen || Ended || PlayerDown;
+        public bool PlayerDown => IsDown(ActionCatalog.Player);
 
         sealed class TriggerState
         {
@@ -115,6 +132,7 @@ namespace StoryMaker
         readonly HashSet<string> spentAcrossScenes = new HashSet<string>();
         readonly Dictionary<string, bool> switched = new Dictionary<string, bool>();
         readonly HashSet<string> usedChoices = new HashSet<string>();
+        readonly Dictionary<string, Vital> vitals = new Dictionary<string, Vital>();
         readonly List<Flow> flows = new List<Flow>();
         readonly Random rng;
         string pendingScene, pendingFade;
@@ -127,17 +145,38 @@ namespace StoryMaker
             this.host = host;
             rng = seed == 0 ? new Random() : new Random(seed);
             foreach (var v in story.variables) vars[v.id] = v.value ?? "";
+            if (story.Item(story.player.weapon)?.weapon != null) items[story.player.weapon] = 1; else story.player.weapon = "";
+        }
+
+        // ---- Checkpoints ----
+
+        public StorySave Save() => StoryJson.Clone(new StorySave
+        {
+            vars = vars, items = items, objectives = objectives, everRun = everRun, spent = spentAcrossScenes, usedChoices = usedChoices,
+            switched = switched, vitals = vitals, controlsLocked = controlsLocked, started = sceneStarted
+        });
+
+        /// <summary>Call before entering the scene.</summary>
+        public void Restore(StorySave save)
+        {
+            var s = StoryJson.Clone(save);
+            void Fill<K, V>(Dictionary<K, V> to, Dictionary<K, V> with) { to.Clear(); foreach (var p in with) to[p.Key] = p.Value; }
+            void Take(HashSet<string> to, HashSet<string> with) { to.Clear(); to.UnionWith(with); }
+            Fill(vars, s.vars); Fill(items, s.items); Fill(switched, s.switched); Fill(vitals, s.vitals);
+            Take(everRun, s.everRun); Take(spentAcrossScenes, s.spent); Take(usedChoices, s.usedChoices);
+            objectives.Clear(); objectives.AddRange(s.objectives); controlsLocked = s.controlsLocked;
         }
 
         // ---- Scenes ----
 
         /// <summary>Called by the host once a scene's objects exist.</summary>
-        public void EnterScene(StoryScene s)
+        /// <param name="resumed">Coming back to a scene that has already started, from a checkpoint.</param>
+        public void EnterScene(StoryScene s, bool resumed = false)
         {
             CancelAll();
             scene = s;
             triggers.Clear();
-            sceneStarted = false;
+            sceneStarted = resumed;
             foreach (var o in s.objects) if (o.trigger != null) AddTrigger(o);
         }
 
@@ -212,6 +251,17 @@ namespace StoryMaker
 
         public bool AreaEntered(string triggerId, string actor) => AreaEvent(triggerId, actor, TriggerWhen.PlayerEnters);
         public bool AreaLeft(string triggerId, string actor) => AreaEvent(triggerId, actor, TriggerWhen.PlayerLeaves);
+
+        /// <summary>A shot, swing or explosion reached an area that watches for them.</summary>
+        public bool AreaHit(string triggerId, string by) => AreaEvent(triggerId, by, TriggerWhen.AreaHit);
+        public void Attacked(string who) => Raise(TriggerWhen.Attacks, who);
+
+        List<Flow> Raise(TriggerWhen when, string actor)
+        {
+            var started = new List<Flow>();
+            foreach (var t in new List<TriggerState>(triggers.Values)) if (t.def.when == when && Accepts(t.def, actor) && Fire(t, actor)) started.Add(t.flow);
+            return started;
+        }
 
         bool AreaEvent(string triggerId, string actor, TriggerWhen when)
         {
@@ -333,6 +383,12 @@ namespace StoryMaker
                 case "take": ChangeItem(a.Str("item"), -Math.Max(1, (int)a.Num("count"))); break;
                 case "objective": AddObjective(Fill(a.Str("text"))); break;
                 case "objective_done": CompleteObjective(Fill(a.Str("text"))); break;
+                case "hurt": { var who = Who(a.Str("who"), ctx); if (Life(who) == null) Missing(a); else Hurt(who, a.Num("amount"), ctx.activator, true); break; }
+                case "defeat": { var who = Who(a.Str("who"), ctx); var v = Life(who); if (v == null) Missing(a); else Hurt(who, v.health, ctx.activator, true); break; }
+                case "heal": { var who = Who(a.Str("who"), ctx); var v = Life(who); if (v == null) Missing(a); else Heal(who, a.Str("how") == "Fully" ? v.max : a.Num("amount")); break; }
+                case "revive": { var who = Who(a.Str("who"), ctx); if (Life(who) == null) Missing(a); else Revive(who, a.Num("percent") / 100f); break; }
+                case "safe": { var v = Life(Who(a.Str("who"), ctx)); if (v == null) Missing(a); else v.safe = a.Str("state") == "Can't be hurt"; break; }
+                case "equip": { var who = Who(a.Str("who"), ctx); if (Life(who) == null) Missing(a); else Equip(who, a.Str("item")); break; }
                 case "controls": controlsLocked = a.Str("state") == "Locked"; break;
                 case "scene":
                     if (story.Scene(a.Str("scene")) == null) { host.Notify("\"Go to scene\" has no scene set."); break; }
@@ -432,6 +488,115 @@ namespace StoryMaker
             t.enabled = state != "Off";
         }
 
+        // ---- Health and weapons ----
+
+        static string Who(string id, FlowContext ctx) => id == ActionCatalog.Activator ? ctx.activator : id;
+        void Missing(StoryAction a) => host.Notify("\"" + ActionCatalog.Get(a.type).label + "\" has no character set.");
+
+        SceneObject Actor(string id)
+        {
+            var o = scene?.Find(id);
+            for (int i = 0; o == null && i < story.scenes.Count; i++) o = story.scenes[i].Find(id);
+            return o?.actor != null ? o : null;
+        }
+
+        /// <summary>Someone's health, or null if there is no such person.</summary>
+        public Vital Life(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            if (vitals.TryGetValue(id, out var v)) return v;
+            float max; bool safe = false;
+            if (id == ActionCatalog.Player) max = story.player.health;
+            else { var o = Actor(id); if (o == null) return null; max = o.actor.health; safe = o.actor.safe; }
+            max = Math.Max(1f, max);
+            return vitals[id] = new Vital { health = max, max = max, safe = safe };
+        }
+
+        public bool IsDown(string id) => vitals.TryGetValue(id, out var v) && v.down;
+
+        /// <param name="always">Also hurts people who are set to be safe.</param>
+        /// <returns>How much health was really lost.</returns>
+        public float Hurt(string id, float amount, string by, bool always = false)
+        {
+            var v = Life(id);
+            if (v == null || v.down || Ended || amount <= 0f || v.safe && !always) return 0f;
+            float lost = Math.Min(v.health, amount);
+            v.health -= lost;
+            if (v.health < 0.01f) { v.health = 0f; v.down = true; }
+            host.HealthChanged(id, -lost, by);
+            var next = Raise(TriggerWhen.Hurt, id);
+            if (v.down) { next.AddRange(Raise(TriggerWhen.Defeated, id)); host.Defeated(id, by, next); }
+            return lost;
+        }
+
+        public void Heal(string id, float amount)
+        {
+            var v = Life(id);
+            if (v == null || v.down || amount <= 0f) return;
+            float got = Math.Min(v.max - v.health, amount);
+            if (got <= 0f) return;
+            v.health += got;
+            host.HealthChanged(id, got, id);
+        }
+
+        /// <param name="part">How much of their health they get back, 0-1.</param>
+        public void Revive(string id, float part)
+        {
+            var v = Life(id);
+            if (v == null || !v.down) return;
+            v.down = false; v.health = Math.Max(1f, v.max * Math.Min(1f, part));
+            host.HealthChanged(id, v.health, id);
+        }
+
+        /// <summary>The weapon someone has in their hands, or null for bare hands.</summary>
+        public ItemDef Holding(string id)
+        {
+            var i = story.Item(id == ActionCatalog.Player ? story.player.weapon : Actor(id)?.actor.weapon);
+            return i?.weapon != null ? i : null;
+        }
+
+        /// <summary>Puts a weapon in someone's hands. An empty id puts it away.</summary>
+        public void Equip(string id, string itemId)
+        {
+            var item = story.Item(itemId);
+            if (item != null && item.weapon == null) { host.Notify(item.name + " isn't a weapon."); return; }
+            itemId = item?.id ?? "";
+            if (id == ActionCatalog.Player)
+            {
+                if (item != null && Count(itemId) == 0) { items[itemId] = 1; host.ItemsChanged(); }
+                if (story.player.weapon == itemId) return;
+                story.player.weapon = itemId;
+            }
+            else { var o = Actor(id); if (o == null || o.actor.weapon == itemId) return; o.actor.weapon = itemId; }
+            host.WeaponChanged(id);
+        }
+
+        /// <summary>Everyone here who attacks on sight has been defeated, not counting anyone who hasn't appeared yet.</summary>
+        bool EnemiesDefeated()
+        {
+            bool any = false;
+            if (scene == null) return false;
+            foreach (var o in scene.objects)
+            {
+                if (o.actor == null || o.actor.fight != "Attack on sight") continue;
+                if (IsDown(o.id)) any = true; else if (host.IsVisible(o.id)) return false;
+            }
+            return any;
+        }
+
+        static bool Compare(float x, CondOp op, float y)
+        {
+            switch (op)
+            {
+                case CondOp.Equals: return Math.Abs(x - y) < 0.0001f;
+                case CondOp.NotEquals: return Math.Abs(x - y) >= 0.0001f;
+                case CondOp.Greater: return x > y;
+                case CondOp.GreaterOrEqual: return x >= y;
+                case CondOp.Less: return x < y;
+                default: return x <= y;
+            }
+        }
+
         // ---- State ----
 
         public string Var(string id) => vars.TryGetValue(id, out var v) ? v : "";
@@ -463,6 +628,20 @@ namespace StoryMaker
             if (now == 0) items.Remove(itemId); else items[itemId] = now;
             host.Notify((delta > 0 ? "Got " : "Lost ") + def.name + (Math.Abs(delta) > 1 ? " x" + Math.Abs(delta) : ""));
             host.ItemsChanged();
+            if (def.weapon == null) return;
+            // The first weapon goes straight into empty hands, and one that is gone can't be held.
+            if (delta > 0 && Holding(ActionCatalog.Player) == null) Equip(ActionCatalog.Player, itemId);
+            else if (now == 0 && story.player.weapon == itemId) Equip(ActionCatalog.Player, "");
+        }
+
+        /// <summary>Uses up items without saying so, for ammunition.</summary>
+        public int Spend(string itemId, int most)
+        {
+            int n = Math.Min(most, Count(itemId));
+            if (n <= 0) return 0;
+            if (n == Count(itemId)) items.Remove(itemId); else items[itemId] -= n;
+            host.ItemsChanged();
+            return n;
         }
 
         void AddObjective(string text)
@@ -503,6 +682,9 @@ namespace StoryMaker
                 case CondKind.ObjectVisible: return host.IsVisible(c.target) == want;
                 case CondKind.ObjectiveDone: return objectives.Exists(o => o.done && o.text == c.target) == want;
                 case CondKind.Chance: return rng.NextDouble() * 100.0 < Val.Num(c.value);
+                case CondKind.Health: { var v = Life(c.target); return v != null && Compare(v.health, c.op, Val.Num(Fill(c.value))); }
+                case CondKind.Defeated: return (c.target == Fighting.Enemies ? EnemiesDefeated() : IsDown(c.target)) == want;
+                case CondKind.Holding: { var held = Holding(ActionCatalog.Player); return (held != null && (string.IsNullOrEmpty(c.target) || held.id == c.target)) == want; }
             }
             var def = story.Variable(c.target);
             if (def == null) return false;
@@ -510,23 +692,12 @@ namespace StoryMaker
             var val = Fill(c.value);
             if (def.type == VarType.YesNo) return (Val.Bool(cur) == Val.Bool(val)) == (c.op != CondOp.NotEquals);
             if (def.type == VarType.Number || (Val.IsNum(cur) && Val.IsNum(val)))
-            {
-                float x = Val.Num(cur), y = Val.Num(val);
-                switch (c.op)
-                {
-                    case CondOp.Equals: return Math.Abs(x - y) < 0.0001f;
-                    case CondOp.NotEquals: return Math.Abs(x - y) >= 0.0001f;
-                    case CondOp.Greater: return x > y;
-                    case CondOp.GreaterOrEqual: return x >= y;
-                    case CondOp.Less: return x < y;
-                    default: return x <= y;
-                }
-            }
+                return Compare(Val.Num(cur), c.op, Val.Num(val));
             bool same = string.Equals(cur.Trim(), val.Trim(), StringComparison.OrdinalIgnoreCase);
             return c.op == CondOp.NotEquals ? !same : same;
         }
 
-        /// <summary>Replaces {variable name} and {player} in text.</summary>
+        /// <summary>Replaces {variable name}, {player} and {health} in text.</summary>
         public string Fill(string text)
         {
             if (string.IsNullOrEmpty(text) || text.IndexOf('{') < 0) return text ?? "";
@@ -539,6 +710,7 @@ namespace StoryMaker
                 var v = story.variables.Find(x => string.Equals(x.name, key, StringComparison.OrdinalIgnoreCase));
                 if (v != null) sb.Append(Var(v.id));
                 else if (key.Equals("player", StringComparison.OrdinalIgnoreCase)) sb.Append(story.Character(story.player.design)?.name ?? "Player");
+                else if (key.Equals("health", StringComparison.OrdinalIgnoreCase)) sb.Append(Math.Ceiling(Life(ActionCatalog.Player).health));
                 else sb.Append(text, i, end - i + 1);
                 i = end;
             }
