@@ -183,8 +183,14 @@ namespace StoryMaker
             l.Add(D("Player", "objective_done", "Complete objective", "Completed: {text}", "", A(ArgKind.Objective, "text", "Objective")));
 
             // ---- Camera ----
+            var cut = D("Camera", "cutscene", "Cutscene", "Cutscene ({n})", "The player can only watch while these steps run. Afterwards the camera goes back to them.",
+                Yes("bars", "Cinematic bars", true), Yes("skip", "Player can skip it", true).Help("From the pause menu. Everything the steps change still happens."), Num("seconds", "Camera return seconds (0 = cut)", 0.8f, 0, 10));
+            cut.hasThen = true;
+            l.Add(cut);
             l.Add(D("Camera", "camera", "Camera shot", "Camera: {camera}", "Switches to a camera you placed in the scene.",
                 A(ArgKind.Camera, "camera", "Camera"), Num("seconds", "Blend seconds (0 = cut)", 0, 0, 20), A(ArgKind.Place, "look", "Keep looking at"), Yes("bars", "Cinematic bars", true), Wait()));
+            l.Add(D("Camera", "camera_move", "Camera move", "{camera} moves", "Plays a movement you recorded by flying the camera yourself.",
+                A(ArgKind.Camera, "camera", "Camera"), Num("seconds", "Blend seconds (0 = cut)", 0, 0, 20).Help("Glides from the current view into the move."), A(ArgKind.Place, "look", "Keep looking at").Help("Follows the recorded path, but always turned towards this."), Yes("bars", "Cinematic bars", true), Wait()));
             l.Add(D("Camera", "camera_back", "Return camera", "Camera back to player", "", Num("seconds", "Blend seconds", 0.8f, 0, 10), Wait()));
             l.Add(D("Camera", "shake", "Shake camera", "Camera shake", "", Num("strength", "Strength", 1, 0.1f, 5), Num("seconds", "Seconds", 0.6f, 0.1f, 20)));
             l.Add(D("Camera", "fade", "Fade screen", "Fade to {to}", "", Opt("to", "To", "Black", "White", "Red", "Clear"), Num("seconds", "Seconds", 1, 0, 20), Wait()));

@@ -71,8 +71,23 @@ namespace StoryMaker
 
         public static bool SwapView => Down(Key.V) || Pad != null && Pad.rightStickButton.wasPressedThisFrame;
         public static bool Pause => Down(Key.Escape) || Pad != null && Pad.startButton.wasPressedThisFrame;
+
+        // ---- Flying a camera ----
+
+        /// <summary>Starts and stops a recording.</summary>
+        public static bool Record => Down(Key.R) || Pad != null && Pad.rightShoulder.wasPressedThisFrame;
+        public static bool Fast => Shift || Pad != null && Pad.leftStickButton.isPressed;
+        public static bool Slow => Held(Key.C) || Pad != null && Pad.leftShoulder.isPressed;
+        public static float Rise => (Held(Key.E) ? 1f : 0f) - (Held(Key.Q) ? 1f : 0f) + (Pad == null ? 0f : (Pad.rightTrigger.isPressed ? 1f : 0f) - (Pad.leftTrigger.isPressed ? 1f : 0f));
+        /// <summary>How much to zoom in this frame; negative is out.</summary>
+        public static float Zoom(float dt) => Scroll * 0.09f + (Pad == null ? 0f : ((Pad.dpad.up.isPressed ? 1f : 0f) - (Pad.dpad.down.isPressed ? 1f : 0f)) * dt);
+
+        // ---- Conversations ----
+
         /// <summary>Moves a conversation on, or confirms the highlighted choice.</summary>
         public static bool Next => Down(Key.Space) || Down(Key.Enter) || Down(Key.NumpadEnter) || Down(Key.E) || Pad != null && Pad.buttonSouth.wasPressedThisFrame;
+        /// <summary>The same while flying a camera, where E means up.</summary>
+        public static bool NextWhileFilming => Down(Key.Space) || Down(Key.Enter) || Down(Key.NumpadEnter) || Pad != null && Pad.buttonSouth.wasPressedThisFrame;
         public static int UpDown => Down(Key.UpArrow) || Down(Key.W) || Pad != null && Pad.dpad.up.wasPressedThisFrame ? -1 : Down(Key.DownArrow) || Down(Key.S) || Pad != null && Pad.dpad.down.wasPressedThisFrame ? 1 : 0;
     }
 }

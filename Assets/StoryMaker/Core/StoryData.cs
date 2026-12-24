@@ -185,7 +185,28 @@ namespace StoryMaker
         public Color color = new Color(1f, 0.75f, 0.2f);
     }
 
-    public sealed class CameraDef { public float fov = 50f; }
+    public sealed class CameraDef
+    {
+        public float fov = 50f;
+        public CameraMove move;              // a recorded movement, or null for a still shot
+    }
+
+    /// <summary>
+    /// A camera movement the author flew by hand. The moments are spread evenly over its length and measured from the camera object,
+    /// so moving, copying or attaching the camera takes the whole path along. <see cref="CameraMoves"/> makes and plays them.
+    /// </summary>
+    public sealed class CameraMove
+    {
+        public float seconds;
+        public List<CameraMoment> moments = new List<CameraMoment>();
+    }
+
+    public struct CameraMoment
+    {
+        public Vector3 pos;
+        public Quaternion rot;
+        public float zoom;                   // times the camera's own field of view
+    }
 
     public sealed class SoundDef
     {

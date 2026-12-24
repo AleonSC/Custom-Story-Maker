@@ -115,7 +115,7 @@ namespace StoryMaker
                 return o;
             } },
             new Preset { name = "Someone appears", group = "Ready-made", icon = "person", hint = "Shows a hidden character", build = _ => Area("Someone appears", TriggerWhen.PlayerEnters, Walk, V(4, 2, 2), Do("show", "style", "Puff of smoke"), Do("sound", "sound", "Whoosh")) },
-            new Preset { name = "Cutscene", group = "Ready-made", icon = "camera", hint = "Camera shot with a title", build = _ => Area("Cutscene", TriggerWhen.PlayerEnters, Walk, V(4, 2, 2), Do("camera", "seconds", "1.5"), Do("wait", "seconds", "3"), Do("camera_back")) },
+            new Preset { name = "Cutscene", group = "Ready-made", icon = "camera", hint = "Plays a camera move you record", build = _ => Area("Cutscene", TriggerWhen.PlayerEnters, Walk, V(4, 2, 2), Cutscene(Do("camera_move", "seconds", "1"))) },
             new Preset { name = "Jump scare", group = "Ready-made", icon = "bolt", hint = "Something bursts out", build = _ => Area("Jump scare", TriggerWhen.PlayerEnters, Walk, V(3, 2, 2), Do("show", "style", "Instant"), Do("sound", "sound", "Scare", "volume", "1"), Do("shake", "strength", "1.5"), Do("wait", "seconds", "1.2"), Do("hide", "style", "Instant")) },
             new Preset { name = "Ending", group = "Ready-made", icon = "flag", hint = "Finishes the story", build = _ => Area("Ending", TriggerWhen.PlayerEnters, Walk, V(3, 2, 3), Do("fade", "to", "Black"), Do("end")) },
             new Preset { name = "Danger zone", group = "Fights", icon = "warn", hint = "Hurts anyone who stands in it", build = _ =>
@@ -160,7 +160,7 @@ namespace StoryMaker
                 new Extra { name = "Spotlight", group = "Lights", icon = "spot", hint = "A cone of light", build = () => { var o = Make.Light(V(0, 4, 0), "#FFF1D6", 8, 14); o.name = "Spotlight"; o.rot = V(90, 0, 0); o.light.spot = true; o.light.shadows = true; return o; } },
                 new Extra { name = "Marker", group = "Story points", icon = "pin", hint = "A place to walk, spawn or teleport to", build = () => { var o = Obj(ObjKind.Marker, "Marker", Vector3.zero); o.marker = new MarkerDef(); return o; } },
                 new Extra { name = "Player start", group = "Story points", icon = "flag", hint = "Where the player begins", build = () => { var o = Obj(ObjKind.Marker, "Player Start", Vector3.zero); o.marker = new MarkerDef { playerStart = true, color = Hex.Parse("#4ADE80") }; return o; } },
-                new Extra { name = "Camera", group = "Story points", icon = "camera", hint = "A shot for cutscenes", build = () => { var o = Obj(ObjKind.Camera, "Camera", V(0, 1.6f, 0)); o.camera = new CameraDef(); return o; } },
+                new Extra { name = "Camera", group = "Story points", icon = "camera", hint = "A still shot, or a move you record", build = () => { var o = Obj(ObjKind.Camera, "Camera", V(0, 1.6f, 0)); o.camera = new CameraDef(); return o; } },
                 new Extra { name = "Text", group = "Story points", icon = "text", hint = "Words in the world", build = () => { var o = Obj(ObjKind.Text, "Text", V(0, 1.2f, 0), V(0, 180, 0)); o.text = new TextDef(); return o; } },
                 new Extra { name = "Sound", group = "Story points", icon = "sound", hint = "A sound that comes from a place", build = () => { var o = Obj(ObjKind.Sound, "Sound", V(0, 1, 0)); o.sound = new SoundDef(); return o; } },
             };

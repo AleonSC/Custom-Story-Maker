@@ -373,7 +373,7 @@ namespace StoryMaker
         {
             radius = Mathf.Max(0.3f, radius);
             Effects.Burst(s.world.root, at, "Explosion", Mathf.Clamp(radius / 3.2f, 0.4f, 4f), Color.white, 0.1f);
-            AudioBank.Play("Explosion", 0.9f, Random.Range(0.9f, 1.05f), at, 70f);
+            if (!s.Skipping) AudioBank.Play("Explosion", 0.9f, Random.Range(0.9f, 1.05f), at, 70f);
             float near = Vector3.Distance(at, s.camera.Position);
             if (near < radius * 6f) s.camera.Shake(Mathf.Clamp01(1.4f - near / (radius * 6f)), 0.5f);
             // A moment later, so explosions set each other off one after another.
@@ -537,8 +537,8 @@ namespace StoryMaker
             streaks.Add(new Streak { t = t, m = m, left = seconds, life = seconds, color = c });
         }
 
-        void Sound(string name, Person at, float volume, float pitch, float reach) => AudioBank.Play(name, volume, pitch, at.IsPlayer ? (Vector3?)null : at.t.position + Vector3.up, reach);
-        void Sound(string name, Vector3 at, float volume, float pitch, float reach) => AudioBank.Play(name, volume, pitch, at, reach);
+        void Sound(string name, Person at, float volume, float pitch, float reach) { if (!s.Skipping) AudioBank.Play(name, volume, pitch, at.IsPlayer ? (Vector3?)null : at.t.position + Vector3.up, reach); }
+        void Sound(string name, Vector3 at, float volume, float pitch, float reach) { if (!s.Skipping) AudioBank.Play(name, volume, pitch, at, reach); }
 
         // ---- Being hurt ----
 

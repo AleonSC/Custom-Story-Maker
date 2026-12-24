@@ -118,6 +118,7 @@ namespace StoryMaker.UI
         {
             switch (d.type)
             {
+                case "cutscene": return "film";
                 case "dialogue": case "subtitle": return "talk";
                 case "title": case "note": return "text";
                 case "if": case "random": return "branch";
@@ -226,6 +227,12 @@ namespace StoryMaker.UI
             if (def.hasElse) box.Add(BranchLink(a, "other", "Otherwise", a.other, false));
             if (def.hasChoices) Choices(a, box);
             if (def.hasBranches) Branches(a, box);
+            if (a.type == "camera_move")
+            {
+                var move = model.scene.Find(a.Str("camera"))?.camera?.move;
+                box.Add(Ui.Btn(move == null ? "Take control and record" : "Record again", "record", () => host.RecordMove(trigger.id, a), "wide primary-line", "Plays this trigger up to here, then hands you the camera while the rest carries on"));
+                box.Add(Ui.Text(move == null ? "Nothing recorded yet." : "The recording is " + Val.Str(Mathf.Round(move.seconds * 10f) / 10f) + " s long.", "dim wrap pad"));
+            }
             return box;
         }
 

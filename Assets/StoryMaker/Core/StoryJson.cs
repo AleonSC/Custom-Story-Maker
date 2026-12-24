@@ -24,7 +24,7 @@ namespace StoryMaker
             TypeNameHandling = TypeNameHandling.None,
             MaxDepth = 256,
             Culture = System.Globalization.CultureInfo.InvariantCulture,
-            Converters = { new VectorConverter(), new ColorConverter(), new StringEnumConverter() }
+            Converters = { new VectorConverter(), new ColorConverter(), new MomentConverter(), new StringEnumConverter() }
         };
 
         public static string ToJson(object o, bool pretty = false) =>
@@ -95,7 +95,7 @@ namespace StoryMaker
                         break;
                     case ObjKind.Light: o.light = o.light ?? new LightDef(); break;
                     case ObjKind.Marker: o.marker = o.marker ?? new MarkerDef(); break;
-                    case ObjKind.Camera: o.camera = o.camera ?? new CameraDef(); break;
+                    case ObjKind.Camera: o.camera = o.camera ?? new CameraDef(); o.camera.move = CameraMoves.Repair(o.camera.move); break;
                     case ObjKind.Sound: o.sound = o.sound ?? new SoundDef(); break;
                     case ObjKind.Text: o.text = o.text ?? new TextDef(); break;
                     case ObjKind.Effect: o.effect = o.effect ?? new EffectDef(); break;
@@ -197,6 +197,27 @@ namespace StoryMaker
             {
                 var a = JToken.Load(r) as JArray;
                 return a != null && a.Count == 3 ? new Vector3((float)a[0], (float)a[1], (float)a[2]) : Vector3.zero;
+            }
+        }
+
+        /// <summary>A recorded move has hundreds of these, so each is just eight numbers.</summary>
+        sealed class MomentConverter : JsonConverter
+        {
+            public override bool CanConvert(Type t) => t == typeof(CameraMoment);
+            public override void WriteJson(JsonWriter w, object value, JsonSerializer s)
+            {
+                var m = (CameraMoment)value;
+                w.WriteStartArray();
+                foreach (var f in new[] { m.pos.x, m.pos.y, m.pos.z }) w.WriteValue(Math.Round(f, 4) + 0.0);
+                foreach (var f in new[] { m.rot.x, m.rot.y, m.rot.z, m.rot.w }) w.WriteValue(Math.Round(f, 5) + 0.0);
+                w.WriteValue(Math.Round(m.zoom, 4));
+                w.WriteEndArray();
+            }
+            public override object ReadJson(JsonReader r, Type t, object existing, JsonSerializer s)
+            {
+                var a = JToken.Load(r) as JArray;
+                if (a == null || a.Count != 8) return new CameraMoment { rot = Quaternion.identity, zoom = 1f };
+                return new CameraMoment { pos = new Vector3((float)a[0], (float)a[1], (float)a[2]), rot = new Quaternion((float)a[3], (float)a[4], (float)a[5], (float)a[6]), zoom = (float)a[7] };
             }
         }
 

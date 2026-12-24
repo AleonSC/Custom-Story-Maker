@@ -28,6 +28,8 @@ namespace StoryMaker.Tests
         public void ChangeScene(string id, string fade) => runner.EnterScene(story.Scene(id));
         public void ShowEnding(string name, string text, string mood) => ending = name;
         public bool IsVisible(string id) => true;
+        public void CutsceneStarts(StoryAction a) => log.Add("cutscene");
+        public void CutsceneEnds(StoryAction a) => log.Add("cutscene over");
         public void Notify(string message) { }
         public void ObjectivesChanged() { }
         public void ItemsChanged() { }
@@ -107,6 +109,42 @@ namespace StoryMaker.Tests
             var (h, n) = Start(repeat, Make.Do("stop"), Set("=", "99"));
             h.Run(1);
             Assert.AreEqual("4", h.runner.Var(n));
+        }
+
+        static StoryAction Fails() => new StoryAction { type = "dialogue", args = null };
+
+        [Test]
+        public void CutscenesHoldThePlayerUntilTheyAreOver()
+        {
+            var (h, n) = Start(Make.Cutscene(Make.Do("wait", "seconds", "1"), Make.Cutscene(Set("+", "1"))), Set("+", "10"));
+            h.Run(0.5f);
+            Assert.IsTrue(h.runner.PlayerFrozen);
+            h.Run(1);
+            Assert.IsFalse(h.runner.PlayerFrozen);
+            Assert.AreEqual("11", h.runner.Var(n));
+            Assert.AreEqual(new[] { "cutscene", "cutscene over" }, h.log, "One inside another shouldn't start or end it again");
+        }
+
+        [Test]
+        public void ACutsceneLetsGoWhenAStepInItFails()
+        {
+            var (h, _) = Start(Make.Cutscene(Make.Do("wait", "seconds", "0.1"), Fails()));
+            Assert.Catch(() => h.Run(1));                                    // the test host rethrows what the app only reports
+            Assert.IsFalse(h.runner.PlayerFrozen);
+            Assert.AreEqual("cutscene over", h.log.Last());
+        }
+
+        [Test]
+        public void ACutsceneCanLeadToAnotherScene()
+        {
+            var s = StoryFactory.Blank(); var next = StoryFactory.NewScene("Next"); s.scenes.Add(next);
+            s.StartScene.objects.Add(Make.Trigger("Go", TriggerWhen.SceneStarts, default, One, Make.Cutscene(Make.Do("scene", "scene", next.id))));
+            var h = new FakeHost(s);
+            h.runner.EnterScene(s.StartScene);
+            h.Run(1);
+            Assert.AreEqual(next, h.runner.scene);
+            Assert.IsFalse(h.runner.PlayerFrozen);
+            Assert.AreEqual(new[] { "cutscene" }, h.log, "The last picture should stay up while the scene fades");
         }
 
         [Test]

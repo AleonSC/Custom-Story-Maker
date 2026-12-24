@@ -44,6 +44,8 @@ namespace StoryMaker
             return o;
         }
 
+        public static StoryAction Cutscene(params StoryAction[] steps) { var a = Do("cutscene"); a.then.AddRange(steps); return a; }
+
         public static StoryAction Do(string type, params string[] keyValues)
         {
             var a = ActionCatalog.Create(type);

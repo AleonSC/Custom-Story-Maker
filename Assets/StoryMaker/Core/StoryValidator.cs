@@ -110,6 +110,8 @@ namespace StoryMaker
                 }
                 if (bad && !(optional && v == "")) add(IssueLevel.Error, "\"" + def.label + "\" needs a valid " + arg.label.ToLowerInvariant() + ".");
             }
+            if (a.type == "camera_move" && scene.Find(a.Str("camera"))?.camera is CameraDef cam && cam.move == null) add(IssueLevel.Warning, "\"Camera move\" uses a camera with nothing recorded yet.");
+            if (a.type == "cutscene" && (a.then == null || a.then.Count == 0)) add(IssueLevel.Warning, "\"Cutscene\" has no steps.");
             if (def.hasConditions) CheckConditions(a.conditions, story, scene, m => add(IssueLevel.Error, m));
             if (def.hasBranches && (a.choices == null || a.choices.Count == 0)) add(IssueLevel.Warning, "\"Random\" has no branches.");
             if (!def.hasChoices || a.choices == null) return;
