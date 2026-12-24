@@ -14,8 +14,8 @@ To make a standalone app: **Story Maker > Build for this computer...**
 
 | | |
 |---|---|
-| **Places** | 20 furnished settings: subway station, gas station, supermarket, hotel, hospital, city street, stormy penthouse, space station, moon base and more. Pick one for a new scene (**...** > **New scene**) or drop it in from **Set pieces**. |
-| **Buildings** | 101 shapes and 172 smaller set pieces: houses, castles, shop fittings, furniture, vehicles, spacecraft, nature and fantasy props. Group shapes and save them as your own pieces. |
+| **Places** | 21 furnished settings: forest, subway station, gas station, supermarket, hotel, hospital, city street, stormy penthouse, space station, moon base and more. Pick one for a new scene (**...** > **New scene**) or drop it in from **Set pieces**. |
+| **Buildings** | 101 shapes and 321 smaller set pieces: houses, castles, shop fittings, furniture, food, cigarettes (lit or unlit, with or without smoke), vehicles, spacecraft, nature and fantasy props. Group shapes and save them as your own pieces. |
 | **Characters** | Male and female base. Sliders, hair, clothes, a space suit, colours, plus any shape stuck to any body part. |
 | **Sky** | Time of day, weather and fog, or open space with a planet of your choice. Each scene has its own gravity. |
 | **Triggers** | Areas that run steps when the player walks in, leaves or presses E. Also timers, scene starts and conditions. |

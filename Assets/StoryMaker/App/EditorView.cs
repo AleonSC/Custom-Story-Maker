@@ -185,7 +185,7 @@ namespace StoryMaker
             if (!Extent(model.selection.Count > 0 ? model.selection : model.scene.objects.ConvertAll(o => o.id), out var b)) return;
             LeaveCamera(false);
             pivot = b.center;
-            float far = Mathf.Clamp(b.extents.magnitude * 2.3f, 1.6f, 120f);
+            float far = Mathf.Clamp(b.extents.magnitude * 2.3f, 0.35f, 120f);
             Glide(b.center - Forward * far, Facing);
         }
 
@@ -242,7 +242,7 @@ namespace StoryMaker
                     glide = 1f; LeaveCamera(false);
                     var ray = cam.ScreenPointToRay(Keys.Pointer);
                     float depth = Physics.Raycast(ray, out var hit, 200f, Looks.SolidMask | 1 << Looks.PeopleLayer) ? hit.distance : dist;
-                    at += ray.direction * (Mathf.Clamp(depth, 1.5f, 60f) * 0.13f * Keys.Scroll);
+                    at += ray.direction * (Mathf.Clamp(depth, 0.4f, 60f) * 0.13f * Keys.Scroll);
                     pivot = at + Forward * Mathf.Clamp(depth, 1.5f, 40f);
                     break;
             }

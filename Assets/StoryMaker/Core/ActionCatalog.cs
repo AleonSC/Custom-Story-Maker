@@ -47,7 +47,7 @@ namespace StoryMaker
         public const string Activator = "@activator";
 
         public static readonly string[] Expressions = { "Neutral", "Happy", "Sad", "Angry", "Surprised", "Scared", "Smug", "Sleepy" };
-        public static readonly string[] Effects = { "Fire", "Smoke", "Sparkles", "Confetti", "Explosion", "Magic", "Dust", "Hearts", "Fireflies", "Fountain" };
+        public static readonly string[] Effects = { "Fire", "Smoke", "Thin smoke", "Sparkles", "Confetti", "Explosion", "Magic", "Dust", "Hearts", "Fireflies", "Fountain" };
         public static readonly string[] Weathers = { "Clear", "Rain", "Storm", "Snow", "Fog" };
         public static readonly string[] Easings = { "Smooth", "Linear", "Bounce", "Overshoot" };
         public static readonly string[] Behaviours = { "Stand", "Look at player", "Follow player", "Patrol", "Wander" };

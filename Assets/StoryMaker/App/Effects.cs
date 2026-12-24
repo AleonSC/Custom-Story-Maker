@@ -56,7 +56,7 @@ namespace StoryMaker
         sealed class Recipe
         {
             public string picture = "soft"; public bool additive; public float boost = 1f;
-            public float rate = 20f, life = 1f, lifeMax, speed = 1f, speedMax, size = 0.2f, sizeMax, gravity, radius = 0.1f, angle = 15f, noise, drag, stretch;
+            public float rate = 20f, life = 1f, lifeMax, speed = 1f, speedMax, size = 0.2f, sizeMax, gravity, radius = 0.1f, angle = 15f, noise, swirl = 0.6f, drag, stretch, opacity = 1f;
             public int burst, max = 400;
             public bool sphere, flutter, spin = true, world = true, box;
             public Vector3 area;
@@ -72,7 +72,7 @@ namespace StoryMaker
             var c = new GradientColorKey[Mathf.Max(2, r.colors.Length)];
             for (int i = 0; i < c.Length; i++) c[i] = new GradientColorKey(r.colors[Mathf.Min(i, r.colors.Length - 1)], i / (float)(c.Length - 1));
             var g = new Gradient();
-            g.SetKeys(c, new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, Mathf.Clamp(r.fadeIn, 0.01f, 0.5f)), new GradientAlphaKey(1f, Mathf.Clamp(1f - r.fadeOut, 0.51f, 0.98f)), new GradientAlphaKey(0f, 1f) });
+            g.SetKeys(c, new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(r.opacity, Mathf.Clamp(r.fadeIn, 0.01f, 0.5f)), new GradientAlphaKey(r.opacity, Mathf.Clamp(1f - r.fadeOut, 0.51f, 0.98f)), new GradientAlphaKey(0f, 1f) });
             return g;
         }
 
@@ -117,7 +117,7 @@ namespace StoryMaker
             var curve = new AnimationCurve();
             for (int i = 0; i < r.sizes.Length; i++) curve.AddKey(i / (float)(r.sizes.Length - 1), r.sizes[i]);
             so.size = new ParticleSystem.MinMaxCurve(1f, curve);
-            if (r.noise > 0f) { var n = ps.noise; n.enabled = true; n.strength = r.noise * size; n.frequency = 0.6f; n.scrollSpeed = 0.4f; }
+            if (r.noise > 0f) { var n = ps.noise; n.enabled = true; n.strength = r.noise * size; n.frequency = r.swirl; n.scrollSpeed = 0.4f; }
             if (r.drag > 0f) { var l = ps.limitVelocityOverLifetime; l.enabled = true; l.drag = r.drag; l.limit = 1000f; }
             if (r.wind != Vector3.zero) { var v = ps.velocityOverLifetime; v.enabled = true; v.space = ParticleSystemSimulationSpace.World; v.x = r.wind.x; v.y = r.wind.y; v.z = r.wind.z; }
             if (r.flutter) { var rot = ps.rotationOverLifetime; rot.enabled = true; rot.z = new ParticleSystem.MinMaxCurve(-4f, 4f); }
@@ -147,6 +147,8 @@ namespace StoryMaker
                     new Recipe { picture = "soft", additive = true, boost = 2.5f, rate = 6, life = 0.8f, lifeMax = 1.6f, speed = 1.2f, speedMax = 2.4f, size = 0.02f, sizeMax = 0.045f, radius = 0.14f, angle = 18, noise = 0.6f, colors = new[] { C("#FFD27A"), C("#FF6A1F") } },
                 };
                 case "Smoke": return new List<Recipe> { new Recipe { picture = "smoke", rate = 14, burst = 8, life = 2f, lifeMax = 3.4f, speed = 0.6f, speedMax = 1.1f, size = 0.5f, sizeMax = 0.9f, radius = 0.2f, angle = 14, noise = 0.2f, colors = new[] { C("#9A9A9E"), C("#C4C4C8") }, sizes = new[] { 0.5f, 1.9f }, fadeOut = 0.45f } };
+                // A thread of smoke as from a cigarette: it rises straight, then curls and spreads.
+                case "Thin smoke": return new List<Recipe> { new Recipe { picture = "smoke", rate = 24, life = 2.4f, lifeMax = 3.6f, speed = 0.15f, speedMax = 0.19f, size = 0.02f, sizeMax = 0.03f, radius = 0.0015f, angle = 2.5f, noise = 0.045f, swirl = 2.4f, opacity = 0.4f, colors = new[] { C("#E3E6EC"), C("#C3C8D2") }, sizes = new[] { 0.35f, 1.5f, 5f }, fadeIn = 0.06f, fadeOut = 0.49f, max = 120 } };
                 case "Sparkles": return new List<Recipe> { new Recipe { picture = "star", additive = true, boost = 2f, rate = 26, burst = 26, life = 0.6f, lifeMax = 1.3f, speed = 0.2f, speedMax = 0.8f, size = 0.09f, sizeMax = 0.22f, radius = 0.6f, sphere = true, colors = new[] { C("#FFF3B8"), C("#FFD45E") }, sizes = new[] { 0.2f, 1f, 0f } } };
                 case "Confetti": return new List<Recipe> { new Recipe { picture = "square", rate = 60, burst = 90, life = 2.2f, lifeMax = 3.8f, speed = 4f, speedMax = 7.5f, size = 0.06f, sizeMax = 0.1f, gravity = 0.45f, radius = 0.2f, angle = 28, drag = 1.6f, noise = 0.35f, flutter = true, pick = Party, fadeIn = 0.01f, fadeOut = 0.15f, max = 700 } };
                 case "Explosion": return new List<Recipe>

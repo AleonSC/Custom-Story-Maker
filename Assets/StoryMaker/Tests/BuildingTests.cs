@@ -129,6 +129,28 @@ namespace StoryMaker.Tests
         }
 
         [Test]
+        public void CigarettesGlowAndSmokeOnlyWhenTheySayTheyDo()
+        {
+            foreach (var (name, glows, smokes) in new[] { ("Cigarette", false, false), ("Lit cigarette", true, false), ("Lit cigarette with smoke", true, true), ("Cigarette just put out", false, true), ("Cigarette butt", false, false), ("Ashtray", false, false), ("Ashtray with lit cigarette", true, true), ("Lit cigar with smoke", true, true) })
+            {
+                var parts = SetPieces.All.Find(p => p.name == name).build();
+                Assert.AreEqual(glows, parts.Exists(o => o.shape != null && o.shape.surface.glow > 0), name + " glows"); Assert.AreEqual(smokes, parts.Exists(o => o.effect != null && o.effect.effect == "Thin smoke"), name + " smokes");
+            }
+        }
+
+        [Test]
+        public void ForestPathIsClearFromTheStartToTheCabin()
+        {
+            var sc = StoryFactory.NewScene("Woods", "Forest"); var way = sc.objects.Where(o => o.name == "Path").Select(o => o.pos).Where(p => p.z < 16).ToList(); Assert.Greater(way.Count, 5);
+            var boxes = sc.objects.Where(o => o.shape != null && o.shape.solid).Select(o => { var at = Xf.World(sc.objects, o); var v = ShapeLibrary.Get(o.shape.shape).Mesh.v.ConvertAll(at.Point); return (o.name, min: new Vector3(v.Min(q => q.x), v.Min(q => q.y), v.Min(q => q.z)), max: new Vector3(v.Max(q => q.x), v.Max(q => q.y), v.Max(q => q.z))); }).ToList();
+            for (int i = 0; i + 1 < way.Count; i++) for (float t = 0; t <= 1; t += 0.05f)
+            {
+                var at = Vector3.Lerp(way[i], way[i + 1], t); var hit = boxes.Find(b => b.max.y > 1.4f && b.min.y < 2.4f && at.x > b.min.x - 0.35f && at.x < b.max.x + 0.35f && at.z > b.min.z - 0.35f && at.z < b.max.z + 0.35f);
+                Assert.IsNull(hit.name, "Blocked at " + at + " by " + hit.name);
+            }
+        }
+
+        [Test]
         public void SpaceIsBlackAndStarryAtNoon()
         {
             var env = StoryFactory.NewScene("Out there", "Moon base").env;

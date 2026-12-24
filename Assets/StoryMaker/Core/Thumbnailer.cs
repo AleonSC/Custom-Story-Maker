@@ -41,6 +41,13 @@ namespace StoryMaker
                     var x = Xf.World(objects, o); x.pos += Vector3.up * 0.3f * o.effect.size; x.scale = new Vector3(0.36f, 0.62f, 0.36f) * o.effect.size;
                     l.Add(new Item { mesh = ShapeLibrary.Get("Teardrop").Mesh, xf = x, color = Hex.Parse("#FF9A3D"), glow = 1 });
                 }
+                else if (o.effect != null && o.effect.effect == "Thin smoke")
+                {
+                    // Only the start of the curl, so what is smoking stays big in the picture.
+                    var from = Xf.World(objects, o).pos; float size = o.effect.size;
+                    for (int i = 0; i < 9; i++)
+                        l.Add(new Item { mesh = ShapeLibrary.Get("Sphere").Mesh, xf = new Xf { pos = from + new Vector3(Mathf.Sin(i * 0.8f) * 0.0012f * i, 0.005f + i * 0.0075f, 0) * size, rot = Quaternion.identity, scale = new Vector3(0.004f + i * 0.0011f, 0.013f, 0.004f + i * 0.0011f) * size }, color = Hex.Parse("#DCE0E8C0"), glow = 0.4f });
+                }
             }
             return l;
         }

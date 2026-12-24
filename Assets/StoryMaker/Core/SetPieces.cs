@@ -160,7 +160,7 @@ namespace StoryMaker
 
         static SetPieces()
         {
-            AddPlaces(); AddSpacePlaces();
+            AddPlaces(); AddSpacePlaces(); AddForest();
 
             // ---- Furniture ----
             Piece("Furniture", "Table", b =>
@@ -726,7 +726,7 @@ namespace StoryMaker
                 b.S("Cylinder", V(1.8f, 1.35f, 0.45f), V(0.06f, 2.7f, 0.06f), Steel).Shiny(0.7f, 0.8f); b.S("Rounded square", V(1.8f, 2.5f, 0.5f), V(0.6f, 0.6f, 0.05f), "#3F6FB0"); b.Words("BUS", V(1.8f, 2.5f, 0.535f), 0.2f, "#FFFFFF");
             });
 
-            AddOutdoorParts(); AddSpaceParts(); AddCityParts();
+            AddOutdoorParts(); AddSpaceParts(); AddCityParts(); AddForestParts(); AddTownParts(); AddEverydayParts(); AddSmokingParts();
 
             // ---- Fantasy ----
             Piece("Fantasy", "Throne", b =>
