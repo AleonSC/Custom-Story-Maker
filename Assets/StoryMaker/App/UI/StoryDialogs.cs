@@ -206,6 +206,7 @@ namespace StoryMaker.UI
             Block("Editing", "Q W E R", "Select, move, rotate, resize", "Click / Shift", "Select / add to selection", "Double-click", "Select one part inside a group", "Drag a box", "Select several (Select tool)", "G / X / H", "Snapping / directions / helpers", "T", "See inside: hide roofs", "Ctrl + D", "Duplicate", "Ctrl + C / V", "Copy / paste (also between stories)", "Ctrl + G", "Group (Ctrl + Shift + G to ungroup)", "Del", "Delete", "Ctrl + Z / Y", "Undo / redo", "Page Up / Down", "Raise / lower", "End", "Drop to the ground");
             Block("Playing", "F5 / F6", "Play from the start / from here", "WASD, Shift, Space", "Walk, run, jump", "E", "Use", "V", "Switch first / third person", "Esc", "Pause, or back to the editor");
             Block("Recording a camera", "R", "Start and stop", "Mouse, WASD", "Look, move", "E / Q", "Up / down", "Scroll", "Zoom", "Shift / C", "Fast / slow", "Esc", "Leave without saving");
+            Block("Recording a prop", "R", "Start and stop", "W / S, A / D", "Drive: go, steer", "WASD, E / Q", "Fly: move, up / down", "Right mouse", "Fly: hold to turn it", "Shift / C", "Fast / slow", "Esc", "Leave without saving");
             Popups.Dialog("Controls", box);
         }
     }

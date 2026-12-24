@@ -16,7 +16,7 @@ namespace StoryMaker
             public Vector3? at; public float yaw;       // where to put the player, instead of the start marker
             public string trigger;                      // run this straight away
             public bool testing;
-            public FilmJob film;                        // the author is here to record a camera
+            public FilmJob film;                        // the author is here to record a camera or a prop
             public Action leave, restart;
         }
 
@@ -29,7 +29,7 @@ namespace StoryMaker
         public Navigator nav { get; private set; }
         public bool Paused { get; private set; }
 
-        readonly Options options;
+        readonly Options options; readonly Story original;
         readonly Dictionary<string, Person> people = new Dictionary<string, Person>();
         readonly List<Flow> jobs = new List<Flow>();
         readonly HashSet<string> inside = new HashSet<string>();
@@ -39,14 +39,15 @@ namespace StoryMaker
         ObjectView usable;
         bool ended;
         StoryAction cutscene; bool skipping; float skipped;
-        CameraOperator film; bool filmedOut;
-        /// <summary>Filming the scene as it stands, so no triggers run.</summary>
+        Recorder film; bool filmedOut;
+        /// <summary>Recording in the scene as it stands, so no triggers run.</summary>
         bool Still => options.film != null && options.film.step == null;
 
         public PlaySession(Story original, Camera cam, Options options)
         {
-            this.options = options;
+            this.options = options; this.original = original;
             story = StoryJson.Clone(original);
+            foreach (var s in story.scenes) foreach (var o in s.objects) PropMoves.Settle(o);
             world = new World(false, true);
             camera = new CameraDirector(this, cam) { sensitivity = PlayerPrefs.GetFloat("look", 1f) };
             var scene = story.Scene(options.sceneId) ?? story.StartScene;
@@ -57,9 +58,9 @@ namespace StoryMaker
             if (options.trigger != null) runner.ForceRun(options.trigger);
             hud.Objectives(runner.objectives); hud.Items(Bag());
             Time.timeScale = 1f;
-            if (Still) { fade = Color.clear; Film(world.Get(options.film.camera), false); }
+            if (Still) { fade = Color.clear; Film(world.Get(options.film.target), false); }
             else StartTransition(FadeTo(Color.clear, 0.7f));
-            if (options.film != null && film == null) hud.Film("Play until your \"Camera move\" step. You get the camera there.", null);
+            if (options.film != null && film == null) hud.Film("Play until the step you are recording. You take over there.", null);
         }
 
         public void Dispose()
@@ -153,6 +154,7 @@ namespace StoryMaker
             dt = step;
             if (transition != null) { transition.Step(dt); if (transition.Done) transition = null; }
             nav.Tick(dt);
+            Travel();
             player.Tick(dt, runner.PlayerFrozen || Moving || ended || !camera.OnPlayer);
             foreach (var p in new List<Person>(people.Values)) if (!p.IsPlayer) p.Tick(dt);
             player.person.view.Tick(dt);
@@ -164,16 +166,51 @@ namespace StoryMaker
             if (talkGrace > 0f && (talkGrace -= dt) <= 0f) EndTalk();
         }
 
+        readonly List<(ObjectView v, Matrix4x4 was)> travelling = new List<(ObjectView, Matrix4x4)>();
+
+        /// <summary>Moves everything that is following a recorded movement.</summary>
+        void Travel()
+        {
+            travelling.Clear();
+            for (int i = 0; i < world.All.Count; i++)
+            {
+                var v = world.All[i];
+                if (v.data.paths == null || !v.go.activeInHierarchy) continue;
+                var was = v.t.localToWorldMatrix;
+                if (!v.Travel(dt)) continue;
+                travelling.Add((v, was));
+                if (!PropMoves.Moving(v.data)) nav.Changed();                 // it has arrived
+            }
+            if (travelling.Count > 0) Shove();
+        }
+
+        /// <summary>Whatever drives into the player pushes them along, rather than going through them.</summary>
+        void Shove()
+        {
+            var body = player.body; if (!body.enabled) return;
+            Physics.SyncTransforms();
+            // From above step height, so that low things are stepped on instead.
+            Vector3 feet = body.transform.position; float r = body.radius;
+            foreach (var touching in Physics.OverlapCapsule(feet + Vector3.up * (body.stepOffset + r), feet + Vector3.up * Mathf.Max(body.stepOffset + r, body.height - r), r, Looks.SolidMask, QueryTriggerInteraction.Ignore))
+                foreach (var (v, was) in travelling)
+                {
+                    if (!touching.transform.IsChildOf(v.t) || player.On(v.t)) continue;
+                    var push = v.t.TransformPoint(was.inverse.MultiplyPoint3x4(feet)) - feet; push.y = 0f;
+                    if (push.sqrMagnitude < 9f) body.Move(push);
+                    return;
+                }
+        }
+
         /// <summary>After everything has moved, so the camera never lags behind.</summary>
         public void LateTick(float delta)
         {
             float d = Paused ? 0f : Mathf.Min(delta, 0.1f);
             if (film != null)
             {
-                bool rolling = film.phase == CameraOperator.Phase.Recording;
-                camera.Tick(rolling ? d : Mathf.Min(Time.unscaledDeltaTime, 0.1f), !picking);      // the camera moves even though the story waits
+                bool rolling = film.phase == Recorder.Phase.Recording;
+                camera.Tick(rolling ? d : Mathf.Min(Time.unscaledDeltaTime, 0.1f), !picking);      // steering works even though the story waits
                 hud.Bars(camera.Bars); hud.Fade(rolling ? fade : Color.clear);
-                if (film.phase != CameraOperator.Phase.Review) hud.Film(FilmHelp(rolling), rolling ? film.time : (float?)null);
+                if (film.phase != Recorder.Phase.Review) hud.Film(FilmHelp(rolling), rolling ? film.time : (float?)null);
                 world.Tick(rolling ? d : 0f, Camera.main != null ? Camera.main.transform.position : Vector3.zero);
                 return;
             }
@@ -191,7 +228,7 @@ namespace StoryMaker
 
         void Mouse()
         {
-            bool free = Paused || ended || picking || hud.OverlayOpen || film != null && film.phase == CameraOperator.Phase.Review;
+            bool free = Paused || ended || picking || hud.OverlayOpen || film != null && film.phase == Recorder.Phase.Review;
             var want = free ? CursorLockMode.None : CursorLockMode.Locked;
             if (Cursor.lockState != want) Cursor.lockState = want;
             if (Cursor.visible != free) Cursor.visible = free;
@@ -220,18 +257,19 @@ namespace StoryMaker
 
         void Skip() { SetPause(false); AudioBank.StopSounds(); skipping = true; skipped = 0f; }
 
-        // ---- Recording a camera ----
+        // ---- Recording a camera or a prop ----
 
         void Film(ObjectView v, bool bars)
         {
-            if (v?.data.camera == null) { hud.Notice("The camera to record isn't in this scene."); return; }
+            if (v == null || v.data.camera == null && !PropMoves.CanRecord(v.data)) { hud.Notice("What you want to record isn't in this scene."); return; }
             skipping = false;                                                 // skipping is a quick way here, but the take runs at normal speed
-            film = new CameraOperator(v, bars, options.film.last);
+            film = v.data.camera != null ? new CameraOperator(v, bars, options.film.last)
+                : (Recorder)new PropDriver(world, v, options.film, original.Scene(scene.id)?.Find(v.data.id) ?? v.data, bars);
             camera.Film(film); hud.Watching(true); hud.Prompt(null);
             Freeze(true);
         }
 
-        static string FilmHelp(bool rolling) => (rolling ? "R to stop" : "R to record") + " · Mouse to look · WASD to move · E / Q for up / down · Scroll to zoom · Shift for fast, C for slow · Esc to " + (rolling ? "cancel" : "leave");
+        string FilmHelp(bool rolling) => (film.Back ? "Back at the start: R now makes a loop" : rolling ? "R to stop" : "R to record") + " · " + film.Controls + " · Esc to " + (rolling ? "cancel" : "leave");
 
         /// <summary>The recording keys. True when the story shouldn't move on this frame.</summary>
         bool Filming()
@@ -239,21 +277,21 @@ namespace StoryMaker
             if (Keys.Pause) { options.leave(); return true; }
             switch (film.phase)
             {
-                case CameraOperator.Phase.Ready:
+                case Recorder.Phase.Ready:
                     if (Keys.Record) { film.Begin(); options.film.last = film.Result; Freeze(false); }
                     break;
-                case CameraOperator.Phase.Recording:
+                case Recorder.Phase.Recording:
                     if (!Keys.Record && !filmedOut && film.time < CameraMoves.MaxSeconds) break;
                     Freeze(true);
-                    if (film.End()) hud.Review(film.Result.move.seconds, film.Smooth, v => film.Smooth = v, Keep, options.restart, options.leave);
+                    if (film.End()) hud.Review(film.Result.move.seconds, film.Smooth, v => film.Smooth = v, film.CanJoin ? film.Join : (bool?)null, v => film.Join = v, Keep, options.restart, options.leave);
                     else options.restart();                                     // too short to keep, and the story has already moved
                     return true;
-                case CameraOperator.Phase.Review:
+                case Recorder.Phase.Review:
                     if (Keys.Record) options.restart();
                     break;
             }
             Mouse();
-            return film.phase != CameraOperator.Phase.Recording;
+            return film.phase != Recorder.Phase.Recording;
         }
 
         void Keep() { var take = film.Result; options.leave(); options.film.done(take); }
@@ -576,6 +614,7 @@ namespace StoryMaker
                 case "move":
                 {
                     var v = Thing(a.Str("what"), c); if (v == null) { Missing(a, "object"); break; }
+                    PropMoves.Halt(v.data);
                     Vector3 from = v.data.pos, to;
                     if (a.Str("mode") == "To a place")
                     {
@@ -589,6 +628,7 @@ namespace StoryMaker
                 case "rotate":
                 {
                     var v = Thing(a.Str("what"), c); if (v == null) { Missing(a, "object"); break; }
+                    PropMoves.Halt(v.data);
                     var by = a.Vec("by"); var from = MathX.Euler(v.data.rot);
                     // Turning about the object's own axes, one axis at a time, so 360 degrees really is a full turn.
                     yield return Tween(v, a, k => v.data.rot = MathX.ToEuler(from * Quaternion.Euler(by * k)));
@@ -602,6 +642,22 @@ namespace StoryMaker
                     break;
                 }
                 case "paint": yield return Paint(a, c); break;
+                case "path":
+                {
+                    var v = Thing(a.Str("what"), c); if (v == null) { Missing(a, "object"); break; }
+                    if (options.film != null && options.film.step == a.id && film == null)
+                    {
+                        // This is the one being recorded: the author steers it while everything else carries on.
+                        Film(v, camera.cutsceneBars ?? false);
+                        while (true) yield return null;
+                    }
+                    if (a.Str("mode") == PropMoves.Stop) { PropMoves.Halt(v.data); nav.Changed(); break; }
+                    var path = v.data.Path(a.Str("path")); if (path == null) { Missing(a, "recorded movement"); break; }
+                    int order = PropMoves.Go(v.data, path, a.Str("mode"), a.Num("speed"));
+                    nav.Changed();
+                    while (PropMoves.Busy(v.data, order) && v.go != null && v.go.activeInHierarchy) yield return null;
+                    break;
+                }
                 case "motion": { var v = Thing(a.Str("what"), c); if (v == null) Missing(a, "object"); else v.SetMotion(a.Str("motion"), a.Num("speed"), a.Num("amount")); break; }
                 case "physics":
                 {

@@ -103,6 +103,12 @@ namespace StoryMaker
         public SoundDef sound;
         public TextDef text;
         public EffectDef effect;
+
+        public List<PathDef> paths;       // movements recorded for it, or null
+        internal PropMoves.Run run;       // what it is doing with them while a story plays
+
+        /// <summary>One of its recorded movements. Without an id, the first.</summary>
+        public PathDef Path(string pathId) => paths == null || paths.Count == 0 ? null : string.IsNullOrEmpty(pathId) ? paths[0] : paths.Find(p => p.id == pathId);
     }
 
     public sealed class SurfaceDef
@@ -190,6 +196,19 @@ namespace StoryMaker
         public Vector3 pos;
         public Quaternion rot;
         public float zoom;                   // times the camera's own field of view
+    }
+
+    /// <summary>
+    /// A movement the author recorded by driving or flying an object. It is measured from where the object stands in the scene,
+    /// so moving or copying the object takes the path along. <see cref="PropMoves"/> plays it.
+    /// </summary>
+    public sealed class PathDef
+    {
+        public string id = Ids.New();
+        public string name = "Move 1";
+        public CameraMove move;              // the zoom isn't used
+        public string alone = "";            // how it plays without a step: not at all, "Loop" or "Back and forth"
+        public float start;                  // seconds into it to begin with, so several things can follow one route
     }
 
     public sealed class SoundDef

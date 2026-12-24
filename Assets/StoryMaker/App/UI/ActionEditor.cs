@@ -117,7 +117,7 @@ namespace StoryMaker.UI
         {
             switch (d.type)
             {
-                case "cutscene": return "film";
+                case "cutscene": case "path": return "film";
                 case "dialogue": case "subtitle": return "talk";
                 case "title": case "note": return "text";
                 case "if": case "random": return "branch";
@@ -203,10 +203,10 @@ namespace StoryMaker.UI
             {
                 if (!arg.Visible(a)) continue;
                 var k = arg;
-                bool controls = Array.Exists(def.args, x => x.showKey == k.key);
+                bool controls = Array.Exists(def.args, x => x.showKey == k.key) || k.kind == ArgKind.Recording || Array.Exists(def.args, x => x.kind == ArgKind.Recording) && k.key == "what";
                 box.Add(ArgFields.Make(k, a, model, host, v =>
                 {
-                    if (controls) { Rebuild("arg", () => a.args[k.key] = v); return; }
+                    if (controls) { Rebuild("arg", () => ArgFields.Put(a, k, v)); return; }
                     a.args[k.key] = v; Touch(a, k.key); summary.text = Summary(a);
                 }, trigger.id));
             }
@@ -224,6 +224,18 @@ namespace StoryMaker.UI
                 var move = model.scene.Find(a.Str("camera"))?.camera?.move;
                 box.Add(Ui.Btn(move == null ? "Take control and record" : "Record again", "record", () => host.RecordMove(trigger.id, a), "wide primary-line", "Plays this trigger up to here, then hands you the camera while the rest carries on"));
                 box.Add(Ui.Text(move == null ? "Nothing recorded yet." : "The recording is " + Val.Str(Mathf.Round(move.seconds * 10f) / 10f) + " s long.", "dim wrap pad"));
+            }
+            if (a.type == "path" && a.Str("mode") != PropMoves.Stop)
+            {
+                var o = model.scene.Find(a.Str("what")); var p = o?.Path(a.Str("path"));
+                if (o == null) box.Add(Ui.Text("Choose the object first.", "dim wrap pad"));
+                else if (!PropMoves.CanRecord(o)) box.Add(Ui.Text(o.actor != null ? "Characters move with \"Walk to\"." : o.camera != null ? "Cameras have their own step: \"Camera move\"." : "Attach it to something that moves.", "dim wrap pad"));
+                else
+                {
+                    const string tip = "Plays this trigger up to here, then lets you steer it while the rest carries on";
+                    box.Add(Ui.Box("button-grid", Ui.Btn(p == null ? "Drive it" : "Drive it again", "record", () => host.RecordMove(trigger.id, a, false), "primary-line", tip), Ui.Btn(p == null ? "Fly it" : "Fly it again", "record", () => host.RecordMove(trigger.id, a, true), "primary-line", tip)));
+                    box.Add(Ui.Text(p == null ? "Nothing recorded yet." : "The recording is " + Val.Str(Mathf.Round(p.move.seconds * 10f) / 10f) + " s long.", "dim wrap pad"));
+                }
             }
             return box;
         }
@@ -325,6 +337,13 @@ namespace StoryMaker.UI
     /// <summary>Makes the right control for each kind of action setting.</summary>
     public static class ArgFields
     {
+        /// <summary>Changes a setting, and forgets a chosen recording that belongs to another object.</summary>
+        public static void Put(StoryAction a, ArgDef arg, string v)
+        {
+            if (arg.key == "what" && a.Str(arg.key) != v) foreach (var x in ActionCatalog.Get(a.type).args) if (x.kind == ArgKind.Recording) a.args[x.key] = "";
+            a.args[arg.key] = v;
+        }
+
         public static VisualElement Make(ArgDef arg, StoryAction a, EditorModel model, IEditorHost host, Action<string> set, string triggerId)
         {
             var v = a.Str(arg.key);
@@ -362,6 +381,14 @@ namespace StoryMaker.UI
                     foreach (var c in model.story.characters) l.Add(new Opt(c.id, c.name, null, "person"));
                     return Wrap(Ui.Dropdown(v, l, set));
                 }
+                case ArgKind.Recording:
+                {
+                    var o = model.scene.Find(a.Str("what")); if (o?.paths == null) return Ui.Box();
+                    var l = new List<Opt>();
+                    foreach (var p in o.paths) l.Add(new Opt(p.id, p.name, null, "film"));
+                    l.Add(new Opt("@new", "A new one", null, "plus"));
+                    return Wrap(Ui.Dropdown(v == "" ? o.paths[0].id : v == "@new" || o.Path(v) != null ? v : "", l, set));
+                }
                 case ArgKind.Sound: return Wrap(SoundPicker(host, v, false, set));
                 case ArgKind.Music: return Wrap(MusicPicker(host, v, SynthAudio.Music, set));
                 case ArgKind.Objective:
@@ -392,7 +419,7 @@ namespace StoryMaker.UI
                             break;
                         default: ok = o => o.trigger == null; break;
                     }
-                    return Wrap(Ui.Dropdown(v, Objects(model, ok, l), set, "Choose...", () => host.BeginPick(what, ok, o => Picked(model, triggerId, arg.label, () => a.args[arg.key] = o.id))));
+                    return Wrap(Ui.Dropdown(v, Objects(model, ok, l), set, "Choose...", () => host.BeginPick(what, ok, o => Picked(model, triggerId, arg.label, () => Put(a, arg, o.id)))));
                 }
             }
         }

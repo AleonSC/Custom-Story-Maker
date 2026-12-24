@@ -75,6 +75,7 @@ namespace StoryMaker
             if (worldRot.HasValue) t.rotation = worldRot.Value;
             if (body != null) { body.position = worldPos; if (worldRot.HasValue) body.rotation = worldRot.Value; }
             Remember();
+            PropMoves.Settle(data);
         }
 
         /// <summary>Copies where the object is now back into the scene data.</summary>
@@ -188,6 +189,7 @@ namespace StoryMaker
         {
             if (data.shape == null) return;
             data.shape.physics = true; data.shape.solid = true;
+            PropMoves.Halt(data); held = false;
             Solid(data.shape);
             body.isKinematic = false;
             body.AddForce(push, ForceMode.VelocityChange);
@@ -330,6 +332,32 @@ namespace StoryMaker
                 case "Pulse": scale *= 1f + 0.12f * a * s; break;
             }
             t.localPosition = p; t.localRotation = q; t.localScale = scale;
+        }
+
+        // ---- Recorded movements ----
+
+        Wheels wheels; bool held;
+
+        /// <summary>Follows its recorded movement, if it is playing one. True when it moved.</summary>
+        public bool Travel(float dt)
+        {
+            if (!PropMoves.Tick(data, dt)) return false;
+            if (body != null && !body.isKinematic) { body.isKinematic = true; held = true; }
+            Place(); Roll(dt);
+            if (held && !PropMoves.Moving(data)) { held = false; body.isKinematic = false; }        // from here it falls again
+            return true;
+        }
+
+        /// <summary>Turns its wheels as far as it has moved since last time.</summary>
+        public void Roll(float dt) { if (wheels == null) wheels = new Wheels(world, this); wheels.Tick(dt); }
+
+        /// <summary>Editing only: shows it part-way along a recorded movement, or back where it stands.</summary>
+        public void Show(PathDef path, float time, float dt)
+        {
+            if (path == null) { wheels = null; foreach (var v in world.Tree(this)) v.Place(); return; }
+            PropMoves.Place(data.pos, MathX.Euler(data.rot), CameraMoves.At(path.move, time), out var pos, out var rot);
+            t.localPosition = pos; t.localRotation = rot;
+            Roll(dt);
         }
 
         public void SetMotion(string m, float speed, float amount)

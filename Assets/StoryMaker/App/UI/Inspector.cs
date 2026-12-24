@@ -107,6 +107,7 @@ namespace StoryMaker.UI
                 s.Add(Ui.ToggleRow("Player start", o.marker.playerStart, v => { o.marker.playerStart = v; Touch("start"); }, "The player begins at the first start marker."));
                 s.Add(Ui.ColorRow("Colour", o.marker.color, c => { o.marker.color = c; Touch("mcolor"); }));
             }
+            if (PropMoves.CanRecord(o)) Moves(o, body);
             Place(o, body);
         }
 
@@ -196,6 +197,31 @@ namespace StoryMaker.UI
             m.Add(Ui.NumberRow("Length (s)", move.seconds, v => { move.seconds = v; Touch("movelength"); }, 0.1f, 0.1f, CameraMoves.MaxSeconds * 10f, "Longer is slower."));
             m.Add(Ui.Box("button-grid", Ui.Btn("Watch", "play", () => host.WatchMove(o.id)), Ui.Btn("Record again", "record", () => host.RecordMove(o.id)), Ui.Btn("Remove", "trash", () => model.Edit("remove move", () => o.camera.move = null, Change.Structure), "danger-text")));
             m.Add(Ui.Text("Use it with the \"Camera move\" step. Moving the camera moves the whole path.", "dim wrap"));
+        }
+
+        static readonly List<Opt> Alone = new List<Opt> { new Opt("", "From a step"), new Opt(PropMoves.Loop, "By itself, looping"), new Opt(PropMoves.Both, "By itself, back and forth") };
+
+        /// <summary>What was recorded by driving or flying this object.</summary>
+        void Moves(SceneObject o, VisualElement body)
+        {
+            void Rebuild(string key, Action a) => model.Edit(key, a, Change.Structure);
+            body.Add(Ui.Section("Recorded movement", "film", out var s));
+            bool any = o.paths != null;
+            if (!any) s.Add(Ui.Text("Move it yourself, and it does the same in the story: from a step, or as a loop.", "dim wrap small-gap"));
+            else foreach (var path in o.paths)
+            {
+                var p = path; VisualElement more = null;
+                more = Ui.IconBtn("dots", () => Popups.Commands(more, ("record", "Drive it again", () => host.RecordMove(o.id, false, p.id)), ("record", "Fly it again", () => host.RecordMove(o.id, true, p.id)),
+                    ("trash", "Delete", () => Rebuild("remove move", () => { o.paths.Remove(p); if (o.paths.Count == 0) o.paths = null; }))), null, "tiny");
+                var card = Ui.Box("choice", Ui.Box("choice-head", Ui.IconBtn("play", () => host.WatchMove(o.id, p.id), "Watch it here", "tiny"), Ui.Input(p.name, v => { p.name = v; Touch("movename" + p.id); }), more),
+                    Ui.DropRow("Plays", p.alone, Alone, v => Rebuild("move plays", () => { if (v != "") foreach (var x in o.paths) x.alone = ""; p.alone = v; })),
+                    Ui.NumberRow("Length (s)", p.move.seconds, v => { p.move.seconds = v; Touch("movelength" + p.id); }, 0.1f, 0.1f, CameraMoves.MaxSeconds * 10f, "Longer is slower."));
+                if (p.alone != "") card.Add(Ui.SliderRow("Head start (s)", p.start, 0f, p.move.seconds, v => { p.start = v; Touch("movestart" + p.id); }, 0f, "Where along the way it begins. Give copies different ones and they follow each other."));
+                if (p.alone == PropMoves.Loop && !CameraMoves.Joined(p.move)) card.Add(Ui.Text("It jumps back to the start each time, because it ends somewhere else.", "dim wrap"));
+                s.Add(card);
+            }
+            s.Add(Ui.Box("button-grid", Ui.Btn(any ? "Drive another" : "Drive it", "record", () => host.RecordMove(o.id, false), any ? null : "primary-line", "Along the ground, steering like a car"), Ui.Btn(any ? "Fly another" : "Fly it", "record", () => host.RecordMove(o.id, true), any ? null : "primary-line", "Anywhere, turning it with the mouse")));
+            if (any) s.Add(Ui.Text("Steps play it with \"Recorded move\".", "dim wrap"));
         }
 
         void Sound(SceneObject o, VisualElement body)

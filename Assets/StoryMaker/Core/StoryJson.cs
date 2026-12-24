@@ -84,6 +84,12 @@ namespace StoryMaker
             {
                 if (string.IsNullOrEmpty(o.id) || ids.ContainsKey(o.id)) o.id = Ids.New();
                 ids[o.id] = o;
+                if (o.paths != null)
+                {
+                    o.paths.RemoveAll(p => p == null || (p.move = CameraMoves.Repair(p.move)) == null);
+                    foreach (var p in o.paths) { if (string.IsNullOrEmpty(p.id)) p.id = Ids.New(); if (string.IsNullOrEmpty(p.name)) p.name = "Move"; p.alone = p.alone ?? ""; }
+                    if (o.paths.Count == 0 || !PropMoves.CanRecord(o)) o.paths = null;
+                }
                 switch (o.kind)
                 {
                     case ObjKind.Shape: o.shape = o.shape ?? new ShapeDef(); o.shape.surface = o.shape.surface ?? new SurfaceDef(); break;

@@ -132,7 +132,7 @@ namespace StoryMaker.UI
         /// <summary>Clears the screen of everything that belongs to playing rather than watching.</summary>
         public void Watching(bool on) => root.EnableInClassList("watching", on);
 
-        // ---- Recording a camera ----
+        // ---- Recording a camera or a prop ----
 
         /// <param name="time">How long the recording has been running, or null when it isn't.</param>
         public void Film(string help, float? time)
@@ -145,11 +145,12 @@ namespace StoryMaker.UI
 
         static string Clock(float s) => (int)s / 60 + ":" + (s % 60f).ToString("00.0", System.Globalization.CultureInfo.InvariantCulture);
 
-        public void Review(float seconds, float smooth, Action<float> setSmooth, Action keep, Action again, Action leave)
+        /// <param name="join">Whether the end is led back to the start, or null when they are too far apart.</param>
+        public void Review(float seconds, float smooth, Action<float> setSmooth, bool? join, Action<bool> setJoin, Action keep, Action again, Action leave)
         {
             Show(filmHelp, false); film.RemoveFromClassList("rolling");
             filmTime.text = "Your recording, " + Clock(seconds);
-            film.Add(Ui.Box("film-review", Ui.SliderRow("Smoothness", smooth, 0, 1, setSmooth, 0.3f),
+            film.Add(Ui.Box("film-review", Ui.SliderRow("Smoothness", smooth, 0, 1, setSmooth, 0.3f), join.HasValue ? Ui.ToggleRow("Join the ends", join.Value, setJoin, "So it can loop without a jump.") : null,
                 Ui.Box("button-grid", Ui.Btn("Use it", "check", keep, "primary"), Ui.Btn("Record again (R)", "record", again), Ui.Btn("Throw away", "trash", leave))));
         }
 

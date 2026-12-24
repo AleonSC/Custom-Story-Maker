@@ -21,6 +21,7 @@ To make a standalone app: **Story Maker > Build for this computer...**
 | **Triggers** | Areas that run steps when the player walks in, leaves or presses E. Also timers, scene starts and conditions. |
 | **Steps** | Dialogue, animations, characters appearing, spawning, moving, camera shots, weather, lightning, sounds, items and more. |
 | **Cutscenes** | Take control of a camera and fly it: the move is recorded and plays back in the story. Put it in a **Cutscene** step to lock the controls and add black bars. |
+| **Moving props** | Drive or fly any prop and it repeats what you did, such as a car driving by. Play it from a trigger with the **Recorded move** step, or let it loop by itself. Wheels and rotors turn. |
 | **Choices** | Any number per dialogue. Each runs its own steps, can set off another trigger, and can have conditions. |
 | **Extras** | Several scenes, variables, items, objectives, multiple endings, share codes, undo, autosave. |
 
@@ -42,6 +43,14 @@ To make a standalone app: **Story Maker > Build for this computer...**
 | Start / stop | `R` |
 | Look, move, up / down | Mouse, `WASD`, `E` / `Q` |
 | Zoom | Scroll |
+| Fast / slow | `Shift` / `C` |
+| Leave without saving | `Esc` |
+
+| Recording a prop | |
+|---|---|
+| Start / stop | `R` (stop back at the start to make a loop) |
+| Drive: go, steer | `W` / `S`, `A` / `D` |
+| Fly: move, up / down, turn it | `WASD`, `E` / `Q`, hold right mouse |
 | Fast / slow | `Shift` / `C` |
 | Leave without saving | `Esc` |
 

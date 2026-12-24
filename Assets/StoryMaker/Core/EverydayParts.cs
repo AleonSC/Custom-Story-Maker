@@ -10,7 +10,7 @@ namespace StoryMaker
         sealed partial class B
         {
             /// <summary>A wheel facing sideways, with its axle along X.</summary>
-            public void Tyre(float x, float y, float z, float size, float width, string hub = Chrome, string parent = null) { S("Rounded cylinder", V(x, y, z), V(size, width, size), Rubber, "Plain", V(0, 0, 90), parent).Named("Tyre"); S("Cylinder", V(x, y, z), V(size * 0.56f, width + 0.03f, size * 0.56f), hub, "Metal", V(0, 0, 90), parent).Shiny(0.7f, 0.6f).Ghost().Named("Hub"); }
+            public void Tyre(float x, float y, float z, float size, float width, string hub = Chrome, string parent = null) { S("Rounded cylinder", V(x, y, z), V(size, width, size), Rubber, "Plain", V(0, 0, 90), parent).Named("Tyre"); S("Flower", V(x, y, z), V(size * 0.6f, size * 0.6f, width + 0.03f), hub, "Metal", V(0, 90, 0), parent).Shiny(0.7f, 0.6f).Ghost().Named("Hub"); }
 
             /// <summary>A thin bicycle wheel in the YZ plane.</summary>
             public void SpokeWheel(float z, float size, string parent = null) { S("Ring", V(0, size / 2, z), V(size, 0.05f, size), Rubber, "Plain", V(0, 0, 90), parent).Named("Tyre"); foreach (var a in At(0, 45, 90, 135)) S("Cube", V(0, size / 2, z), V(0.012f, size * 0.92f, 0.012f), Chrome, "Plain", V(a, 0, 0), parent).Ghost().Named("Spoke"); S("Cylinder", V(0, size / 2, z), V(0.07f, 0.12f, 0.07f), Chrome, "Plain", V(0, 0, 90), parent).Ghost().Named("Hub"); }

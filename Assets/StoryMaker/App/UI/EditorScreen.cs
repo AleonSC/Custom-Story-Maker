@@ -33,12 +33,13 @@ namespace StoryMaker.UI
         void PreviewSound(string sound);
         void LookThrough(string cameraId);
         void AimFromView(string cameraId);
-        /// <summary>Plays a camera's recorded movement in the view.</summary>
-        void WatchMove(string cameraId);
-        /// <summary>Lets the author fly this camera and records it.</summary>
-        void RecordMove(string cameraId);
-        /// <summary>The same, while a trigger plays: recording starts when it reaches the step. Makes a camera if the step has none.</summary>
-        void RecordMove(string triggerId, StoryAction step);
+        /// <summary>Shows a recorded movement of a camera or a prop in the view.</summary>
+        void WatchMove(string id, string path = null);
+        /// <summary>Lets the author fly this camera, or drive or fly this prop, and records it.</summary>
+        /// <param name="path">Props only: the recording to replace, or null for one more.</param>
+        void RecordMove(string id, bool fly = true, string path = null);
+        /// <summary>The same, while a trigger plays: recording starts when it reaches the step. Makes a camera if a camera step has none.</summary>
+        void RecordMove(string triggerId, StoryAction step, bool fly = true);
         List<string> CustomSounds();
         void OpenSoundFolder();
     }

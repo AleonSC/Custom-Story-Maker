@@ -227,7 +227,7 @@ namespace StoryMaker
         static void Saloon(B b, string color)
         {
             b.S("Rounded cube", V(0, 0.62f, 0), V(1.8f, 0.62f, 4.1f), color).Shiny(0.85f, 0.3f); b.S("Trapezoid", V(0, 1.18f, -0.2f), V(2.5f, 0.6f, 1.55f), "#22303C", "Plain", V(0, 90, 0)).Shiny(0.95f); b.S("Rounded cube", V(0, 1.47f, -0.2f), V(1.5f, 0.09f, 1.4f), color).Shiny(0.85f, 0.3f);
-            foreach (var x in new[] { -0.86f, 0.86f }) foreach (var z in new[] { -1.25f, 1.25f }) { b.S("Cylinder", V(x, 0.36f, z), V(0.72f, 0.26f, 0.72f), Black, "Plain", V(0, 0, 90)); b.S("Cylinder", V(x * 1.12f, 0.36f, z), V(0.4f, 0.09f, 0.4f), Steel, "Plain", V(0, 0, 90)).Shiny(0.8f, 0.8f); }
+            foreach (var x in new[] { -0.86f, 0.86f }) foreach (var z in new[] { -1.25f, 1.25f }) b.Tyre(x, 0.36f, z, 0.72f, 0.26f);
             foreach (var x in new[] { -0.6f, 0.6f }) { b.S("Cylinder", V(x, 0.68f, 2.04f), V(0.26f, 0.06f, 0.26f), "#FFF6DC", "Plain", V(90, 0, 0)).Glow(1.5f); b.S("Cube", V(x, 0.7f, -2.04f), V(0.34f, 0.13f, 0.05f), "#E03A30").Glow(0.8f); }
         }
 
@@ -260,7 +260,7 @@ namespace StoryMaker
                 foreach (var z in new[] { -4.44f, -1.5f, 1.5f, 4.44f }) b.S("Cube", V(-1.2f, 1.8f, z), V(0.12f, 1.16f, 0.1f), "#2B2D30"); foreach (var s in Both) b.S("Cube", V(1.2f * s, 2.58f, 0), V(0.1f, 0.48f, 9), body).Shiny(0.7f);
                 foreach (var s in Both) { b.S("Cube", V(0, 0.78f, 4.46f * s), V(2.5f, 0.94f, 0.1f), body).Shiny(0.7f); b.S("Cube", V(0, 1.8f, 4.46f * s), V(2.4f, 1.12f, 0.04f), "#9FC4D480").Shiny(0.95f); b.S("Cube", V(0, 2.58f, 4.46f * s), V(2.5f, 0.48f, 0.1f), body).Shiny(0.7f); foreach (var x in Both) b.S("Cylinder", V(0.95f * x, 0.7f, 4.51f * s), V(0.24f, 0.05f, 0.24f), s > 0 ? "#FFF6DC" : "#E03A30", "Plain", V(90, 0, 0)).Glow(1.4f).Ghost(); }
                 b.S("Cube", V(0, 2.58f, 4.52f), V(1.7f, 0.34f, 0.03f), Black); b.Words("12  CENTRAL", V(0, 2.58f, 4.545f), 0.24f, "#F2A23A"); var roof = b.Add(Make.Group("Roof", V(0, 2.88f, 0))); b.S("Rounded cube", V(0, 0, 0), V(2.5f, 0.2f, 9), "#E9ECEC", "Plain", default, roof.id); b.S("Cube", V(0, 0.16f, -2.4f), V(1.4f, 0.2f, 1.8f), "#D5D9DC", "Metal", default, roof.id);
-                foreach (var x in Both) foreach (var z in new[] { -2.7f, 2.2f }) { b.S("Cylinder", V(1.14f * x, 0.46f, z), V(0.92f, 0.28f, 0.92f), Black, "Plain", V(0, 0, 90)); b.S("Cylinder", V(1.28f * x, 0.46f, z), V(0.5f, 0.05f, 0.5f), Steel, "Plain", V(0, 0, 90)).Shiny(0.8f, 0.8f).Ghost(); }
+                foreach (var x in Both) foreach (var z in new[] { -2.7f, 2.2f }) b.Tyre(1.14f * x, 0.46f, z, 0.92f, 0.28f);
                 for (int i = 0; i < 8; i++) { float z = i < 5 ? 2.2f - i * 1.4f : -1.2f - (i - 5) * 1.3f, x = i < 5 ? -0.78f : 0.78f; b.S("Rounded cube", V(x, floor + 0.3f, z), V(0.72f, 0.36f, 0.44f), Blue, "Fabric"); b.S("Rounded cube", V(x, floor + 0.72f, z - 0.24f), V(0.72f, 0.72f, 0.1f), Blue, "Fabric"); }
                 b.S("Rounded cube", V(-0.7f, floor + 0.3f, 3.5f), V(0.5f, 0.5f, 0.46f), Black, "Fabric"); b.S("Rounded cube", V(-0.7f, floor + 0.8f, 3.25f), V(0.5f, 0.7f, 0.1f), Black, "Fabric"); b.S("Donut", V(-0.7f, floor + 0.86f, 3.98f), V(0.46f, 0.12f, 0.46f), Black, "Plain", V(40, 0, 0)).Ghost(); b.S("Cube", V(-0.6f, floor + 0.45f, 4.25f), V(1.1f, 0.7f, 0.3f), "#2B2D30");
                 foreach (var z in new[] { 2.9f, 0.7f, -0.6f }) b.S("Cylinder", V(0.42f, 1.55f, z), V(0.04f, 2.46f, 0.04f), "#F2B93B").Shiny(0.7f); b.Add(Make.Light(V(0, 2.5f, 0.5f), "#FFF1D6", 2, 6));
@@ -268,7 +268,7 @@ namespace StoryMaker
             Piece("Vehicles", "Subway train", b =>
             {
                 const string body = "#C8CCD0"; const float floor = 1;
-                b.S("Cube", V(0, 0.7f, 0), V(11.4f, 0.4f, 2), "#2B2D30", "Metal"); b.S("Cube", V(0, floor - 0.05f, 0), V(12, 0.1f, 2.6f), "#6B6F75", "Dots"); foreach (var s in Both) foreach (var k in Both) b.S("Cylinder", V(4 * s + 0.8f * k, 0.4f, 0), V(0.8f, 1.7f, 0.8f), "#3A3D42", "Metal", V(90, 0, 0));
+                b.S("Cube", V(0, 0.7f, 0), V(11.4f, 0.4f, 2), "#2B2D30", "Metal"); b.S("Cube", V(0, floor - 0.05f, 0), V(12, 0.1f, 2.6f), "#6B6F75", "Dots"); foreach (var s in Both) foreach (var k in Both) b.S("Cylinder", V(4 * s + 0.8f * k, 0.4f, 0), V(0.8f, 1.7f, 0.8f), "#3A3D42", "Metal", V(90, 0, 0)).Named("Wheel");
                 // The side with the doorways faces the platform.
                 b.S("Cube", V(0, 1.42f, -1.26f), V(12, 0.84f, 0.08f), body, "Metal").Shiny(0.6f, 0.5f); b.S("Cube", V(0, 2.36f, -1.26f), V(11.9f, 1.06f, 0.03f), "#9FC4D480").Shiny(0.95f); b.S("Cube", V(0, 1.5f, -1.305f), V(12, 0.2f, 0.02f), Red).Ghost(); for (int i = 0; i < 5; i++) b.S("Cube", V(-5.92f + i * 2.96f, 2.36f, -1.26f), V(0.14f, 1.08f, 0.1f), body, "Metal");
                 foreach (var (from, to) in new[] { (-6f, -4.7f), (-3.3f, -0.7f), (0.7f, 3.3f), (4.7f, 6f) }) { float x = (from + to) / 2, w = to - from; b.S("Cube", V(x, 1.42f, 1.26f), V(w, 0.84f, 0.08f), body, "Metal").Shiny(0.6f, 0.5f); b.S("Cube", V(x, 2.36f, 1.26f), V(w, 1.06f, 0.03f), "#9FC4D480").Shiny(0.95f); b.S("Cube", V(x, 1.5f, 1.305f), V(w - 0.2f, 0.2f, 0.02f), Red).Ghost(); foreach (var k in new[] { from + 0.06f, to - 0.06f }) b.S("Cube", V(k, 1.94f, 1.26f), V(0.12f, 1.9f, 0.1f), "#8A949C", "Metal"); }

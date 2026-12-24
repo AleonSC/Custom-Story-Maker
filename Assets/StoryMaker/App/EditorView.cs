@@ -35,6 +35,7 @@ namespace StoryMaker
         string through;                                          // looking through this camera object
         float watching = -1f;                                    // how far into its recorded move, or negative when it stands still
         (Vector3 at, float yaw, float pitch) backTo;
+        ObjectView shown; string shownPath; float shownTime;     // a prop showing its recorded move
 
         public EditorView(EditorModel model, Camera cam, VisualElement uiRoot)
         {
@@ -98,6 +99,7 @@ namespace StoryMaker
         void OnChanged(Change c)
         {
             if (away) return;                                         // caught up with when we come back
+            StopShowing();
             if (c == Change.Reload) { CancelModes(); Reload(); }
             else if (c == Change.Structure) world.SyncAll();
             else if (c == Change.Value) world.Sync(model.WithChildren(model.SelectedRoots()));
@@ -295,17 +297,50 @@ namespace StoryMaker
 
         // ---- Recorded camera moves ----
 
-        public void WatchMove(string id)
+        public void WatchMove(string id, string path = null)
         {
-            LookThrough(id); if (through != id) return;
-            watching = 0f;
-            screen.SetHint("Playing the move of " + world.Get(id).data.name + " · Esc to stop");
+            StopShowing();
+            var v = world.Get(id); if (v == null) return;
+            if (v.data.camera == null)
+            {
+                if (v.data.Path(path) == null) return;
+                LeaveCamera(true);
+                shown = v; shownPath = path; shownTime = 0f;
+            }
+            else { LookThrough(id); watching = 0f; }
+            screen.SetHint("Playing the move of " + v.data.name + " · Esc to stop");
         }
 
-        public void RecordMove(string id) => Record(id, new PlaySession.Options());
-
-        public void RecordMove(string triggerId, StoryAction step)
+        void Showing(float dt)
         {
+            if (shown == null) return;
+            var path = shown.go != null ? shown.data.Path(shownPath) : null;
+            if (path == null || (shownTime += dt) > path.move.seconds + 0.6f) { StopShowing(); return; }
+            shown.Show(path, shownTime, dt);
+        }
+
+        void StopShowing()
+        {
+            if (shown == null) return;
+            if (shown.go != null) shown.Show(null, 0f, 0f);
+            shown = null; screen.SetHint(null);
+        }
+
+        public void RecordMove(string id, bool fly = true, string path = null)
+        {
+            if (model.scene.Find(id)?.camera != null) Record(id, new PlaySession.Options());
+            else RecordProp(id, fly, path, new PlaySession.Options());
+        }
+
+        public void RecordMove(string triggerId, StoryAction step, bool fly = true)
+        {
+            if (step.type == "path")
+            {
+                var from = new PlaySession.Options { trigger = triggerId };
+                StartNear(from, world.Get(triggerId));
+                RecordProp(step.Str("what"), fly, model.scene.Find(step.Str("what"))?.Path(step.Str("path"))?.id, from, step);
+                return;
+            }
             var id = step.Str("camera");
             if (model.scene.Find(id)?.camera == null)
             {
@@ -323,8 +358,41 @@ namespace StoryMaker
         void Record(string id, PlaySession.Options o, string step = null)
         {
             o.testing = true; o.sceneId = model.scene.id;
-            o.film = new FilmJob { camera = id, step = step, done = take => KeepTake(id, take) };
+            o.film = new FilmJob { target = id, step = step, done = take => KeepTake(id, take) };
             Run(o);
+        }
+
+        /// <param name="replace">The recording to do again, or null for one more.</param>
+        void RecordProp(string id, bool fly, string replace, PlaySession.Options o, StoryAction step = null)
+        {
+            var prop = model.scene.Find(id); if (!PropMoves.CanRecord(prop)) return;
+            o.testing = true; o.sceneId = model.scene.id;
+            // With other recordings around it has to stay where it is, because they start from there too.
+            bool only = prop.paths == null || prop.paths.TrueForAll(p => p.id == replace);
+            o.film = new FilmJob { target = id, step = step?.id, fly = fly, settle = only, done = take => KeepMove(id, take, replace, step) };
+            Run(o);
+        }
+
+        void KeepMove(string id, Take take, string replace, StoryAction step)
+        {
+            var o = model.scene.Find(id); if (o == null) return;
+            var p = replace != null ? o.Path(replace) : null;
+            model.Edit("record movement", () =>
+            {
+                o.pos = take.pos; o.rot = take.rot;
+                if (p == null)
+                {
+                    o.paths = o.paths ?? new List<PathDef>();
+                    p = new PathDef();
+                    for (int n = 1; o.paths.Exists(x => x.name == p.name); n++) p.name = "Move " + n;
+                    // Something that was driven round and back to where it started is most likely meant to keep going.
+                    if (step == null && PropMoves.Alone(o) == null && CameraMoves.Joined(take.move)) p.alone = PropMoves.Loop;
+                    o.paths.Add(p);
+                }
+                p.move = take.move; p.start = Mathf.Min(p.start, take.move.seconds);
+                if (step != null) step.args["path"] = p.id;
+            }, Change.Structure);
+            Popups.Toast(p.name + " saved on " + o.name + (p.alone != "" ? ". It plays by itself." : ""), "film");
         }
 
         void KeepTake(string id, Take take)
@@ -349,6 +417,7 @@ namespace StoryMaker
             bool over = Panel.Covers(mouse) || Popups.AnyOpen;
             if ((Keys.MouseDown(0) || Keys.MouseDown(1)) && !over) Panel.StopTyping();
             Look(dt, over);
+            Showing(dt);
             Physics.SyncTransforms();
             if (ghost != null) Placing(mouse, over);
             else if (picking != null) Picking(mouse, over);
@@ -441,7 +510,7 @@ namespace StoryMaker
         void Handles(Vector2 mouse, bool over)
         {
             var o = model.Primary; var v = o != null ? world.Get(o.id) : null;
-            if (v == null || ghost != null || picking != null || through != null) { gizmo.Hide(); if (gizmo.Dragging) DropHandles(); return; }
+            if (v == null || ghost != null || picking != null || through != null || shown != null) { gizmo.Hide(); if (gizmo.Dragging) DropHandles(); return; }
             var roots = model.SelectedRoots();
             bool single = roots.Count == 1, faces = Tools.tool == Tool.Scale && single && (o.kind == ObjKind.Shape || o.kind == ObjKind.Trigger);
             var axes = Tools.tool == Tool.Scale || Tools.local ? v.t.rotation : Quaternion.identity;
@@ -595,7 +664,7 @@ namespace StoryMaker
         {
             if (gizmo.Dragging) DropHandles();
             ghost?.Dispose(); ghost = null; placing = null; picking = null; pressed = boxing = false; Show(box, false);
-            LeaveCamera(true);
+            LeaveCamera(true); StopShowing();
             screen?.SetHint(null);
         }
 
@@ -607,6 +676,7 @@ namespace StoryMaker
             {
                 if (Popups.AnyOpen) Popups.CloseTop();
                 else if (through != null) LeaveCamera(true);
+                else if (shown != null) StopShowing();
                 else if (ghost == null && picking == null && !gizmo.Dragging && model.selection.Count > 0) model.Select(null);
             }
             if (Keys.Down(Key.F5)) { ((IEditorHost)this).Play(false); return; }
@@ -750,7 +820,7 @@ namespace StoryMaker
         void Links()
         {
             var o = model.Primary; var v = o != null && model.selection.Count == 1 ? world.Get(o.id) : null;
-            bool want = v != null && (o.kind == ObjKind.Trigger || o.kind == ObjKind.Light || o.kind == ObjKind.Sound || o.kind == ObjKind.Camera || o.kind == ObjKind.Marker || o.kind == ObjKind.Character);
+            bool want = v != null && (o.kind == ObjKind.Trigger || o.kind == ObjKind.Light || o.kind == ObjKind.Sound || o.kind == ObjKind.Camera || o.kind == ObjKind.Marker || o.kind == ObjKind.Character || o.paths != null);
             if (!want) { if (linesUp) { links.Clear(Color.white); links.Done(); linesUp = false; } return; }
             links = links ?? new LineSet(extras); linesUp = true;
             var t = v.t; Vector3 p = t.position, r = t.right, u = t.up, f = t.forward;
@@ -786,18 +856,25 @@ namespace StoryMaker
                     float h = Mathf.Tan(o.camera.fov * 0.5f * Mathf.Deg2Rad) * 1.6f, w = h * 16f / 9f; var c = p + f * 1.6f;
                     Vector3 a = c + r * w + u * h, b = c + r * w - u * h, d = c - r * w - u * h, e = c - r * w + u * h;
                     links.Line(p, a); links.Line(p, b); links.Line(p, d); links.Line(p, e); links.Line(a, b); links.Line(b, d); links.Line(d, e); links.Line(e, a);
-                    var move = o.camera.move; if (move == null) break;
-                    int steps = Mathf.Clamp(Mathf.CeilToInt(move.seconds * 10f), 2, 400); var last = p;
-                    for (int i = 1; i <= steps; i++)
-                    {
-                        var next = t.TransformPoint(CameraMoves.At(move, move.seconds * i / steps).pos);
-                        if (i == steps) Arrow(last, next); else links.Line(last, next);
-                        last = next;
-                    }
+                    if (o.camera.move != null) Route(o.camera.move, m => t.TransformPoint(m.pos));
                     break;
                 }
+                default: links.Clear(Hex.Parse("#F9BE70")); break;
             }
+            if (o.paths != null) foreach (var x in o.paths) Route(x.move, m => { PropMoves.Place(o.pos, MathX.Euler(o.rot), m, out var at, out _); return t.parent.TransformPoint(at) + Vector3.up * 0.05f; });
             links.Done();
+        }
+
+        /// <summary>The way something recorded goes, with an arrow at the end.</summary>
+        void Route(CameraMove move, Func<CameraMoment, Vector3> where)
+        {
+            int steps = Mathf.Clamp(Mathf.CeilToInt(move.seconds * 10f), 2, 400); var last = where(CameraMoves.At(move, 0f));
+            for (int i = 1; i <= steps; i++)
+            {
+                var next = where(CameraMoves.At(move, move.seconds * i / steps));
+                if (i == steps) Arrow(last, next); else links.Line(last, next);
+                last = next;
+            }
         }
 
         void Ball(Vector3 c, float r) { links.Circle(c, Vector3.right * r, Vector3.up * r); links.Circle(c, Vector3.right * r, Vector3.forward * r); links.Circle(c, Vector3.up * r, Vector3.forward * r); }

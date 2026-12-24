@@ -47,7 +47,10 @@ namespace StoryMaker
         List<NavMeshBuildSource> Collect()
         {
             sources.Clear();
-            NavMeshBuilder.CollectSources(Area(), Looks.SolidMask, NavMeshCollectGeometry.PhysicsColliders, 0, new List<NavMeshBuildMarkup>(), sources);
+            // Things on the move won't be where they are now for long.
+            var left = new List<NavMeshBuildMarkup>();
+            foreach (var v in world.All) if (PropMoves.Moving(v.data)) left.Add(new NavMeshBuildMarkup { root = v.t, ignoreFromBuild = true });
+            NavMeshBuilder.CollectSources(Area(), Looks.SolidMask, NavMeshCollectGeometry.PhysicsColliders, 0, left, sources);
             return sources;
         }
 

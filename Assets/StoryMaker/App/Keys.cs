@@ -65,13 +65,15 @@ namespace StoryMaker
         public static bool SwapView => Down(Key.V) || Pad != null && Pad.rightStickButton.wasPressedThisFrame;
         public static bool Pause => Down(Key.Escape) || Pad != null && Pad.startButton.wasPressedThisFrame;
 
-        // ---- Flying a camera ----
+        // ---- Flying a camera, driving a prop ----
 
         /// <summary>Starts and stops a recording.</summary>
         public static bool Record => Down(Key.R) || Pad != null && Pad.rightShoulder.wasPressedThisFrame;
         public static bool Fast => Shift || Pad != null && Pad.leftStickButton.isPressed;
         public static bool Slow => Held(Key.C) || Pad != null && Pad.leftShoulder.isPressed;
         public static float Rise => (Held(Key.E) ? 1f : 0f) - (Held(Key.Q) ? 1f : 0f) + (Pad == null ? 0f : (Pad.rightTrigger.isPressed ? 1f : 0f) - (Pad.leftTrigger.isPressed ? 1f : 0f));
+        /// <summary>The mouse turns the prop instead of the view.</summary>
+        public static bool Grab => MouseHeld(1) || Pad != null && Pad.buttonEast.isPressed;
         /// <summary>How much to zoom in this frame; negative is out.</summary>
         public static float Zoom(float dt) => Scroll * 0.09f + (Pad == null ? 0f : ((Pad.dpad.up.isPressed ? 1f : 0f) - (Pad.dpad.down.isPressed ? 1f : 0f)) * dt);
 

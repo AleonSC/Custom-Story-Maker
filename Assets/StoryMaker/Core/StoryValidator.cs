@@ -96,6 +96,7 @@ namespace StoryMaker
                 if (bad && !(optional && v == "")) add(IssueLevel.Error, "\"" + def.label + "\" needs a valid " + arg.label.ToLowerInvariant() + ".");
             }
             if (a.type == "camera_move" && scene.Find(a.Str("camera"))?.camera is CameraDef cam && cam.move == null) add(IssueLevel.Warning, "\"Camera move\" uses a camera with nothing recorded yet.");
+            if (a.type == "path" && a.Str("mode") != PropMoves.Stop && scene.Find(a.Str("what")) is SceneObject prop && prop.Path(a.Str("path")) == null) add(IssueLevel.Warning, "\"Recorded move\" has nothing recorded for " + prop.name + " yet.");
             if (a.type == "cutscene" && (a.then == null || a.then.Count == 0)) add(IssueLevel.Warning, "\"Cutscene\" has no steps.");
             if (def.hasConditions) CheckConditions(a.conditions, story, scene, m => add(IssueLevel.Error, m));
             if (def.hasBranches && (a.choices == null || a.choices.Count == 0)) add(IssueLevel.Warning, "\"Random\" has no branches.");

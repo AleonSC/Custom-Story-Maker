@@ -11,7 +11,8 @@ namespace StoryMaker
         Actor,        // a character in the scene, or the player
         Object,       // any object in the scene
         Place,        // any object in the scene used as a position
-        Camera, Light, Trigger, Variable, Item, Scene, Design, Sound, Music, Objective
+        Camera, Light, Trigger, Variable, Item, Scene, Design, Sound, Music, Objective,
+        Recording     // one of the movements recorded for the object chosen in "what"
     }
 
     public sealed class ArgDef
@@ -142,6 +143,10 @@ namespace StoryMaker
                 A(ArgKind.Object, "what", "Object"), Num("size", "New size (x)", 1.5f, 0.05f, 10), Num("seconds", "Seconds", 1, 0, 60), Opt("ease", "Motion", Easings), Wait()));
             l.Add(D("Objects", "paint", "Change colour", "Paint {what} {color}", "",
                 A(ArgKind.Object, "what", "Object"), A(ArgKind.Color, "color", "Colour", "#FF4040"), Num("glow", "Glow", 0, 0, 5), Num("seconds", "Seconds", 0.5f, 0, 30)));
+            l.Add(D("Objects", "path", "Recorded move", "{what}: {path} ({mode})", "Plays a movement you recorded by driving or flying the object yourself.",
+                A(ArgKind.Object, "what", "Object"), Opt("mode", "Play", PropMoves.Modes).Help("Stop leaves it where it is. Playing it again carries on from there."),
+                A(ArgKind.Recording, "path", "Recording").When("mode", PropMoves.Once, PropMoves.Back, PropMoves.Loop, PropMoves.Both), Num("speed", "Speed (x)", 1, 0.1f, 5).When("mode", PropMoves.Once, PropMoves.Back, PropMoves.Loop, PropMoves.Both),
+                Wait().When("mode", PropMoves.Once, PropMoves.Back)));
             l.Add(D("Objects", "motion", "Looping motion", "{what}: {motion}", "",
                 A(ArgKind.Object, "what", "Object"), Opt("motion", "Motion", "Spin", "Bob", "Sway", "Shake", "Pulse", "Stop"), Num("speed", "Speed", 1, 0.1f, 10), Num("amount", "Amount", 1, 0.1f, 10)));
             l.Add(D("Objects", "physics", "Drop / push", "Push {what}", "Turns on physics for a shape and gives it a shove.",
@@ -233,6 +238,7 @@ namespace StoryMaker
                 i = end;
                 if (key == "n") sb.Append((a.choices?.Count ?? a.then?.Count) ?? 0);
                 else if (key == "conditions") sb.Append(Describe(a.conditions, a.any, story, scene));
+                else if (def.Arg(key)?.kind == ArgKind.Recording) sb.Append(scene?.Find(a.Str("what"))?.Path(a.Str(key))?.name ?? "recorded move");
                 else sb.Append(Pretty(def.Arg(key), a.Str(key), story, scene));
             }
             var text = sb.ToString().Replace('\n', ' ');

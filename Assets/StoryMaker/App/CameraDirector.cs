@@ -17,7 +17,7 @@ namespace StoryMaker
         // Placed shot
         ObjectView placed; ObjectView lookAt; Person lookAtPerson;
         CameraMove move; float moveTime;
-        CameraOperator film;                             // the author is flying the camera, whatever the story says
+        Recorder film;                                   // the author is recording something, whatever the story says
         // Conversation
         Person speaker, listener; string framing; float release = -1f; Shot talkShot; Mode before;
         float shake, shakeTime, shakeLength = 1f;
@@ -78,8 +78,8 @@ namespace StoryMaker
         /// <summary>The line is over. Waits a moment in case another one follows, so the camera doesn't bounce.</summary>
         public void TalkOver() { if (mode == Mode.Talk) release = 0.25f; }
 
-        /// <summary>Hands the camera to the author.</summary>
-        public void Film(CameraOperator by) { film = by; session.player.person.view.ShadowOnly(false); }
+        /// <summary>Hands the camera to the author, to fly or to follow what they steer.</summary>
+        public void Film(Recorder by) { film = by; session.player.person.view.ShadowOnly(false); }
 
         public void Shake(float strength, float seconds) { shake = Mathf.Max(shake, strength); shakeTime = shakeLength = Mathf.Max(0.05f, seconds); }
 

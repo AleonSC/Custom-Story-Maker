@@ -91,6 +91,9 @@ namespace StoryMaker
             Stand();
         }
 
+        /// <summary>Whether we are standing on this, or on something attached to it.</summary>
+        public bool On(Transform t) => platform != null && platform.IsChildOf(t);
+
         /// <summary>Remembers what we are standing on.</summary>
         void Stand()
         {
