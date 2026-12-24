@@ -14,12 +14,14 @@ To make a standalone app: **Story Maker > Build for this computer...**
 
 | | |
 |---|---|
-| **Places** | 20 furnished settings: subway station, gas station, supermarket, hotel, hospital, city street, stormy penthouse, space station, moon base and more. Pick one for a new scene (**...** > **New scene**) or drop it in from **Set pieces**. |
-| **Buildings** | 101 shapes and 172 smaller set pieces: houses, castles, shop fittings, furniture, vehicles, spacecraft, nature and fantasy props. Group shapes and save them as your own pieces. |
+| **Places** | 21 furnished settings: subway station, gas station, supermarket, hotel, hospital, city street, stormy penthouse, shooting range, space station, moon base and more. Pick one for a new scene (**...** > **New scene**) or drop it in from **Set pieces**. |
+| **Buildings** | 101 shapes and 198 smaller set pieces: houses, castles, shop fittings, furniture, vehicles, spacecraft, weapons, nature and fantasy props. Group shapes and save them as your own pieces. |
 | **Characters** | Male and female base. Sliders, hair, clothes, a space suit, colours, plus any shape stuck to any body part. |
+| **Weapons** | 21 ready-made guns, bows and blades. Change their damage, reach, ammo and sound, or build your own out of shapes (**Story** > **Weapons**). |
+| **Fights** | Everyone has health. Characters can attack on sight, fight back, run away or help the player. "Try again" goes back to the last checkpoint. |
 | **Sky** | Time of day, weather and fog, or open space with a planet of your choice. Each scene has its own gravity. |
-| **Triggers** | Areas that run steps when the player walks in, leaves or presses E. Also timers, scene starts and conditions. |
-| **Steps** | Dialogue, animations, characters appearing, spawning, moving, camera shots, weather, lightning, sounds, items and more. |
+| **Triggers** | Areas that run steps when the player walks in, leaves or presses E. Also timers, scene starts, conditions, and someone being hurt, defeated or shot at. |
+| **Steps** | Dialogue, animations, characters appearing, spawning, moving, camera shots, weather, lightning, sounds, items, taking and giving health, attacks, explosions, boss bars and more. |
 | **Choices** | Any number per dialogue. Each runs its own steps, can set off another trigger, and can have conditions. |
 | **Extras** | Several scenes, variables, items, objectives, multiple endings, share codes, undo, autosave. |
 
@@ -41,6 +43,8 @@ To make a standalone app: **Story Maker > Build for this computer...**
 | Move, run, jump | `WASD`, `Shift`, `Space` |
 | Use | `E` |
 | First / third person | `V` |
+| Attack / aim | Left mouse / right mouse |
+| Pick a weapon / reload | `1`-`9` or `Q` / `R` |
 | Pause | `Esc` |
 
 Gamepads work while playing.

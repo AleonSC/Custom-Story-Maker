@@ -307,6 +307,25 @@ namespace StoryMaker
                 b.P("Town house", -13.5f, 0.16f, -8); b.P("Shop", -6.4f, 0.16f, -7.4f); b.P("Apartments", 2.6f, 0.16f, -8.6f); b.P("Office tower", 13, 0.16f, -10); b.P("Traffic light", 6.2f, 0.16f, -1.4f, -90); b.P("Traffic light", 1.8f, 0.16f, 6.4f, 90);
                 b.P("Car", -9, 0.06f, 0.5f, 90); b.P("Taxi", 12.5f, 0.06f, 4.6f, -90); b.P("Police car", -3, 0.06f, 4.6f, -90); foreach (var x in At(-16, -8, 9, 16)) b.P("Street lamp", x, 0.16f, -1.5f); foreach (var x in At(-12, -4, 12)) b.P("Tree", x, 0.16f, 7.6f, x * 30); b.P("Park bench", -8, 0.16f, 7.7f, 180); b.P("Park bench", 8.5f, 0.16f, 7.7f, 180); b.P("Bus stop", -12, 0.16f, -2.8f); b.P("Trash can", -9.6f, 0.16f, -2.6f); b.P("Mailbox", -2.6f, 0.16f, -1.6f); b.P("Fire hydrant", 8, 0.16f, -1.5f); b.P("Cash machine", 8.2f, 0.16f, -4.4f);
             });
+
+            Place("Shooting range", V(0, 0.1f, -2), 0, e => { e.time = 10.5f; e.ambience = "Birds"; }, b =>
+            {
+                // The firing line, under a roof.
+                b.S("Cube", V(0, 0.05f, -2.9f), V(15, 0.1f, 8), Grey, "Concrete").Named("Floor"); foreach (var x in At(-7.2f, 7.2f)) foreach (var z in At(-6.7f, 0.9f)) b.S("Cube", V(x, 1.45f, z), V(0.16f, 2.7f, 0.16f), DarkWood, "Wood").Named("Post");
+                b.S("Cube", V(0, 2.95f, -2.9f), V(15.8f, 0.14f, 8.8f), "#7D8791", "Metal", V(-3, 0, 0)).Named("Roof"); b.S("Cube", V(0, 0.95f, -6.8f), V(14.6f, 1.7f, 0.1f), WoodCol, "Planks").Named("Back wall"); foreach (var x in At(-4.6f, 4.6f)) b.Add(Make.Light(V(x, 2.6f, -2.6f), "#FFE9C4", 3, 9));
+                b.S("Cube", V(-0.9f, 0.5f, 0.45f), V(12.2f, 0.8f, 0.5f), WoodCol, "Planks").Named("Counter"); b.S("Cube", V(-0.9f, 0.93f, 0.45f), V(12.4f, 0.06f, 0.66f), DarkWood, "Wood").Named("Counter top"); foreach (var x in At(-4.95f, -2.95f, -0.95f, 1.05f, 3.05f)) b.S("Cube", V(x, 1.26f, 0.6f), V(0.05f, 0.6f, 0.4f), DarkWood, "Wood").Named("Divider");
+                var guns = new[] { "Pistol", "Revolver", "Submachine gun", "Rifle", "Shotgun", "Sniper rifle" }; for (int i = 0; i < guns.Length; i++) b.Take(guns[i], -5.9f + i * 2, 0.96f, 0.4f);
+                // Everything else on two tables behind.
+                foreach (var s in Both) { b.S("Cube", V(4.4f * s, 0.82f, -6.3f), V(5, 0.06f, 0.8f), WoodCol, "Wood").Named("Table"); foreach (var x in At(-2.3f, 2.3f)) b.S("Cube", V(4.4f * s + x, 0.45f, -6.3f), V(0.08f, 0.7f, 0.7f), DarkWood, "Wood").Named("Table leg"); }
+                b.Take("Sword", -6.2f, 0.85f, -6.3f, 70); b.Take("Battle axe", -4.9f, 0.85f, -6.3f, 70); b.Take("Baseball bat", -3.7f, 0.85f, -6.3f, 70); b.Take("Knife", -2.5f, 0.85f, -6.3f, 70);
+                b.Take("Bow", 2.7f, 0.85f, -6.3f, 60); b.Take("Ray gun", 3.9f, 0.85f, -6.3f); b.Take("Grenade", 5, 0.85f, -6.3f); b.Take("Rocket launcher", 6.2f, 0.85f, -6.3f, 60); b.P("First aid kit", 7, 0.1f, -2.4f, -90);
+                b.S("Cube", V(0, 3.75f, 1.5f), V(6.4f, 0.8f, 0.12f), "#3B4A3A", "Wood").Named("Sign"); foreach (var s in Both) b.S("Cube", V(2.6f * s, 3.25f, 1.45f), V(0.1f, 0.7f, 0.08f), DarkWood, "Wood").Named("Sign post"); foreach (var s in Both) b.Words("SHOOTING RANGE", V(0, 3.75f, 1.5f + 0.07f * s), 0.46f, "#F4E9C8").rot = V(0, s > 0 ? 0 : 180, 0);
+                // Lanes with targets further and further away, and a bank behind them.
+                b.S("Cube", V(0, 0.01f, 14), V(15, 0.03f, 25), "#C2AE85", "Sand").Named("Range"); for (int i = 0; i < 7; i++) b.Marking(-5.95f + i * 2, 13, 0.06f, 22, 0.032f); for (int i = 0; i < 6; i++) b.P("Practice target", -4.95f + i * 2, 0.02f, new[] { 7f, 10, 13, 16, 19, 23 }[i], 180);
+                b.S("Triangle", V(0, 1.2f, 27.6f), V(4, 2.4f, 18), "#8B7A55", "Dirt", V(0, 90, 0)).Named("Bank"); foreach (var s in Both) for (int i = 0; i < 6; i++) b.S("Fence panel", V(8.4f * s, 0.6f, 3.2f + i * 4), V(4, 1.2f, 0.1f), WoodCol, "Wood", V(0, 90, 0));
+                foreach (var (x, z) in new[] { (6.6f, 15.5f), (7, 16.5f), (-6.6f, 20) }) b.P("Explosive barrel", x, 0.02f, z); b.P("Sandbags", 7, 0.02f, 9); b.P("Sandbags", -7, 0.02f, 12);
+                for (int i = 0; i < 3; i++) { var box = b.S("Cube", V(6.3f + (i % 2) * 0.62f, 0.32f + (i / 2) * 0.6f, 12.4f), V(0.6f, 0.6f, 0.6f), WoodCol, "Planks", V(0, i * 9, 0)); box.shape.physics = true; box.shape.mass = 6; box.Named("Loose crate"); }
+            });
         }
     }
 }

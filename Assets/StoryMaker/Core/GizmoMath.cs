@@ -48,6 +48,34 @@ namespace StoryMaker
             return (a + d * t - p).magnitude;
         }
 
+        /// <summary>Does the line from a to b go through a trigger area? Both points are in the area's own space.</summary>
+        public static bool Crosses(VolumeShape shape, Vector3 a, Vector3 b)
+        {
+            float t0 = 0f, t1 = 1f; var d = b - a;
+            bool Slab(float from, float along)
+            {
+                if (Mathf.Abs(along) < 1e-7f) return Mathf.Abs(from) <= 0.5f;
+                float x = (-0.5f - from) / along, y = (0.5f - from) / along;
+                t0 = Mathf.Max(t0, Mathf.Min(x, y)); t1 = Mathf.Min(t1, Mathf.Max(x, y));
+                return t0 <= t1;
+            }
+            bool Round(float aa, float ad, float dd)
+            {
+                if (dd < 1e-9f) return aa <= 0.25f;
+                float under = ad * ad - dd * (aa - 0.25f);
+                if (under < 0f) return false;
+                under = Mathf.Sqrt(under);
+                t0 = Mathf.Max(t0, (-ad - under) / dd); t1 = Mathf.Min(t1, (-ad + under) / dd);
+                return t0 <= t1;
+            }
+            switch (shape)
+            {
+                case VolumeShape.Sphere: return Round(Vector3.Dot(a, a), Vector3.Dot(a, d), Vector3.Dot(d, d));
+                case VolumeShape.Cylinder: return Slab(a.y, d.y) && Round(a.x * a.x + a.z * a.z, a.x * d.x + a.z * d.z, d.x * d.x + d.z * d.z);
+                default: return Slab(a.x, d.x) && Slab(a.y, d.y) && Slab(a.z, d.z);
+            }
+        }
+
         /// <summary>Is a point inside a trigger area? The point is in the area's own space, where the area is one unit across.</summary>
         public static bool Inside(VolumeShape shape, Vector3 p)
         {

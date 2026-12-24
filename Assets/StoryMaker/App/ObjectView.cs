@@ -213,6 +213,9 @@ namespace StoryMaker
         }
         static readonly CharacterDef Missing = CharacterCatalog.BaseMale("Missing");
 
+        /// <summary>Whether people and shots bump into them.</summary>
+        public void Standing(bool on) { if (personBox != null) personBox.enabled = on; }
+
         void FitPerson()
         {
             float h = person.Height;
@@ -299,6 +302,8 @@ namespace StoryMaker
             Looks.Recolor(areaMat, c);
         }
 
+        /// <summary>Does something that goes from a to b pass through this trigger's area?</summary>
+        public bool Crosses(Vector3 a, Vector3 b) => GizmoMath.Crosses(data.trigger.volume, t.InverseTransformPoint(a), t.InverseTransformPoint(b));
         /// <summary>Is a world position inside this trigger's area?</summary>
         public bool Contains(Vector3 p) => GizmoMath.Inside(data.trigger.volume, t.InverseTransformPoint(p));
 

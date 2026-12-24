@@ -62,6 +62,13 @@ namespace StoryMaker
         public static bool Run => Shift || Pad != null && (Pad.leftTrigger.isPressed || Pad.leftStickButton.isPressed);
         public static bool Jump => Down(Key.Space) || Pad != null && Pad.buttonSouth.wasPressedThisFrame;
         public static bool Use => Down(Key.E) || Pad != null && Pad.buttonWest.wasPressedThisFrame;
+        // ---- Fighting ----
+        public static bool Attack => MouseDown(0) || Pad != null && Pad.rightTrigger.wasPressedThisFrame;
+        public static bool Attacking => MouseHeld(0) || Pad != null && Pad.rightTrigger.isPressed;
+        public static bool Aim => MouseHeld(1) || Pad != null && Pad.leftTrigger.isPressed;
+        public static bool Reload => Down(Key.R) || Pad != null && Pad.buttonEast.wasPressedThisFrame;
+        public static bool NextWeapon => Down(Key.Q) || Pad != null && Pad.buttonNorth.wasPressedThisFrame;
+
         public static bool SwapView => Down(Key.V) || Pad != null && Pad.rightStickButton.wasPressedThisFrame;
         public static bool Pause => Down(Key.Escape) || Pad != null && Pad.startButton.wasPressedThisFrame;
         /// <summary>Moves a conversation on, or confirms the highlighted choice.</summary>

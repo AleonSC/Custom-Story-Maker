@@ -168,6 +168,22 @@ namespace StoryMaker
                     new Recipe { rate = 150, life = 0.9f, lifeMax = 1.2f, speed = 4.2f, speedMax = 5f, size = 0.07f, sizeMax = 0.14f, gravity = 1f, radius = 0.05f, angle = 11, colors = new[] { C("#E8F6FF"), C("#A9D8F5") }, sizes = new[] { 0.6f, 1.6f }, max = 700, stretch = 0.03f, spin = false },
                     new Recipe { picture = "smoke", rate = 14, life = 0.6f, lifeMax = 1.1f, speed = 0.4f, speedMax = 0.9f, size = 0.3f, sizeMax = 0.55f, radius = 0.5f, angle = 60, colors = new[] { C("#DCEFFA") }, sizes = new[] { 0.5f, 1.4f }, fadeOut = 0.45f },
                 };
+                // ---- Only used by fights ----
+                case "Impact": return new List<Recipe>
+                {
+                    new Recipe { picture = "smoke", rate = 0, burst = 5, life = 0.3f, lifeMax = 0.6f, speed = 0.4f, speedMax = 1.2f, size = 0.12f, sizeMax = 0.26f, radius = 0.02f, sphere = true, drag = 3f, colors = new[] { C("#B9B2A6"), C("#8F8A82") }, sizes = new[] { 0.5f, 1.4f }, fadeOut = 0.8f },
+                    new Recipe { additive = true, boost = 3f, rate = 0, burst = 7, life = 0.12f, lifeMax = 0.3f, speed = 1.5f, speedMax = 4.5f, size = 0.018f, sizeMax = 0.035f, gravity = 0.8f, radius = 0.01f, sphere = true, stretch = 0.05f, spin = false, colors = new[] { C("#FFE9B0"), C("#FF9A3C") } }
+                };
+                case "Hit": return new List<Recipe>
+                {
+                    new Recipe { picture = "star", additive = true, boost = 2f, rate = 0, burst = 6, life = 0.12f, lifeMax = 0.24f, speed = 1f, speedMax = 2.6f, size = 0.1f, sizeMax = 0.2f, radius = 0.04f, sphere = true, drag = 4f, colors = new[] { C("#FFFFFF"), C("#FFC24B") } },
+                    new Recipe { picture = "smoke", rate = 0, burst = 3, life = 0.2f, lifeMax = 0.4f, speed = 0.3f, speedMax = 0.8f, size = 0.14f, sizeMax = 0.24f, radius = 0.04f, sphere = true, colors = new[] { C("#FFFFFF") }, fadeOut = 0.8f }
+                };
+                case "Flash": return new List<Recipe>
+                {
+                    new Recipe { additive = true, boost = 4f, rate = 0, burst = 3, life = 0.03f, lifeMax = 0.06f, speed = 0.1f, speedMax = 0.5f, size = 0.12f, sizeMax = 0.26f, radius = 0.01f, sphere = true },
+                    new Recipe { picture = "smoke", rate = 0, burst = 2, life = 0.3f, lifeMax = 0.6f, speed = 0.3f, speedMax = 0.7f, size = 0.08f, sizeMax = 0.14f, radius = 0.01f, sphere = true, colors = new[] { C("#C9C9C9") }, fadeOut = 0.8f }
+                };
                 default: return new List<Recipe>();
             }
         }

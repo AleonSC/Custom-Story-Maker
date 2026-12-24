@@ -32,6 +32,9 @@ namespace StoryMaker.Tests
         public void ObjectivesChanged() { }
         public void ItemsChanged() { }
         public void Problem(string message, Exception e) => throw new Exception(message, e);
+        public void HealthChanged(string who, float change, string by) => log.Add("health " + who + " " + change);
+        public void Defeated(string who, string by, List<Flow> next) => log.Add("defeated " + who);
+        public void WeaponChanged(string who) => log.Add("weapon " + who);
 
         public void Run(float seconds) { for (float t = 0; t < seconds && !runner.Ended; t += 0.02f) runner.Tick(0.02f); }
         public string Trigger(string name) => runner.scene.objects.First(o => o.trigger != null && o.name == name).id;

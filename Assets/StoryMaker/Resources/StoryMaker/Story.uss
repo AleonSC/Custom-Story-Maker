@@ -162,6 +162,7 @@
 .tile.violet .tile-pic { color: #C0A8FF; background-color: #33294D; }
 .tile.green .tile-pic { color: #7BDCA4; background-color: #1D3E2E; }
 .tile.pink .tile-pic { color: #F59AC4; background-color: #472A39; }
+.tile.red .tile-pic { color: #FF8C80; background-color: #4A2524; }
 
 /* ---- Object list ---- */
 .tree-row { flex-direction: row; align-items: center; height: 26px; padding-right: 4px; border-radius: 5px; margin-right: 4px; color: #D3D8E2; flex-shrink: 0; border-width: 1px; border-color: rgba(0, 0, 0, 0); }
@@ -210,6 +211,7 @@
 .c-objects { border-left-color: #4DB7F0; } .c-objects .step-icon { color: #4DB7F0; }
 .c-player { border-left-color: #A78BFA; } .c-player .step-icon { color: #A78BFA; }
 .c-camera { border-left-color: #F07CB0; } .c-camera .step-icon { color: #F07CB0; }
+.c-fighting { border-left-color: #F0685C; } .c-fighting .step-icon { color: #F0685C; }
 .c-world { border-left-color: #3EC9B8; } .c-world .step-icon { color: #3EC9B8; }
 .c-logic { border-left-color: #C3CAD7; } .c-logic .step-icon { color: #C3CAD7; }
 .branch { flex-direction: row; align-items: center; min-height: 28px; margin: 0 8px 6px 11px; padding: 0 8px; border-radius: 5px; background-color: #1A1D25; color: #D3D8E2; }
@@ -250,6 +252,15 @@
 .dialog { width: 580px; max-height: 84%; background-color: #1A1D25; border-radius: 12px; border-width: 1px; border-color: #3A4254; }
 .dialog.small { width: 420px; }
 .dialog.items { width: 720px; }
+.dialog.weapons { width: 860px; }
+.weapon-split { flex-direction: row; flex-shrink: 1; min-height: 0; }
+.weapon-list { width: 218px; flex-grow: 0; flex-shrink: 0; margin-right: 18px; }
+.weapon-side { flex-grow: 1; flex-basis: 0; flex-shrink: 1; padding-right: 6px; }
+.weapon-row { flex-direction: row; align-items: center; height: 48px; padding: 0 8px; margin-bottom: 4px; border-radius: 8px; background-color: #242833; }
+.weapon-row:hover { background-color: #343B4C; }
+.weapon-row.on { background-color: #2B4A78; }
+.weapon-pic { width: 38px; height: 38px; margin-right: 9px; align-items: center; justify-content: center; flex-shrink: 0; }
+.weapon-row-name { flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; }
 .dialog.places { width: 756px; }
 .dialog.places .dialog-body > .col { flex-shrink: 1; min-height: 0; }
 .dialog.wide-dialog { width: 860px; }
@@ -332,7 +343,32 @@
 .hud-fade { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 .hud-bar { position: absolute; left: 0; right: 0; background-color: #000000; }
 .hud-bar.top { top: 0; } .hud-bar.bottom { bottom: 0; }
-.cross { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 3px; background-color: rgba(255, 255, 255, 0.8); }
+.cross { position: absolute; left: 50%; top: 50%; width: 0; height: 0; color: #FFFFFF; }
+.cross-dot { position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; border-radius: 2px; background-color: rgba(255, 255, 255, 0.85); }
+.cross-l, .cross-r, .cross-t, .cross-b { position: absolute; background-color: rgba(255, 255, 255, 0.85); display: none; }
+.cross-l { left: -13px; top: -1px; width: 7px; height: 2px; } .cross-r { left: 6px; top: -1px; width: 7px; height: 2px; }
+.cross-t { left: -1px; top: -13px; width: 2px; height: 7px; } .cross-b { left: -1px; top: 6px; width: 2px; height: 7px; }
+.cross.lines .cross-l, .cross.lines .cross-r, .cross.lines .cross-t, .cross.lines .cross-b { display: flex; }
+.cross.target .cross-dot, .cross.target .cross-l, .cross.target .cross-r, .cross.target .cross-t, .cross.target .cross-b { background-color: #FF5A4A; }
+.cross.hit .cross-dot { left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 5px; background-color: #FFFFFF; }
+.hud-hurt { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background-color: rgba(170, 18, 14, 0.24); border-width: 16px; border-color: rgba(214, 32, 24, 0.55); }
+.hud-bars { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+.over-bar { position: absolute; width: 64px; height: 7px; padding: 1px; border-radius: 4px; background-color: rgba(10, 11, 15, 0.75); }
+.over-fill { height: 5px; border-radius: 3px; background-color: #F0685C; }
+.hud-corner { position: absolute; left: 28px; bottom: 28px; align-items: flex-start; }
+.life { flex-direction: row; align-items: center; height: 32px; padding: 0 13px 0 11px; border-radius: 9px; background-color: rgba(10, 11, 15, 0.68); color: #F0685C; }
+.life-track { width: 190px; height: 9px; margin: 0 11px 0 9px; border-radius: 5px; background-color: rgba(255, 255, 255, 0.16); }
+.life-fill { height: 9px; border-radius: 5px; background-color: #F0685C; }
+.life.low .life-fill { background-color: #FF3B2E; }
+.life-text { font-size: 15px; color: #FFFFFF; -unity-font-style: bold; min-width: 26px; -unity-text-align: middle-right; }
+.weapon { flex-direction: row; align-items: center; height: 32px; padding: 0 13px; margin-bottom: 7px; border-radius: 9px; background-color: rgba(10, 11, 15, 0.68); }
+.weapon-name { font-size: 14px; }
+.weapon-ammo { font-size: 17px; -unity-font-style: bold; margin-left: 12px; }
+.weapon-ammo.out { color: #FF6B5E; }
+.boss { position: absolute; left: 25%; right: 25%; top: 26px; align-items: center; }
+.boss-name { font-size: 17px; -unity-font-style: bold; margin-bottom: 7px; }
+.boss-track { align-self: stretch; height: 14px; padding: 2px; border-radius: 7px; background-color: rgba(10, 11, 15, 0.75); }
+.boss-fill { height: 10px; border-radius: 5px; background-color: #D8433A; }
 .goals { position: absolute; left: 28px; top: 28px; max-width: 340px; }
 .goal { flex-direction: row; align-items: center; margin-bottom: 6px; padding: 7px 14px 7px 10px; border-radius: 8px; background-color: rgba(10, 11, 15, 0.62); }
 .goal-box { width: 16px; height: 16px; border-radius: 4px; border-width: 1px; border-color: rgba(255, 255, 255, 0.7); margin-right: 10px; flex-shrink: 0; align-items: center; justify-content: center; }
@@ -342,6 +378,8 @@
 .bag-item { flex-direction: row; align-items: center; padding: 6px 12px; border-radius: 8px; background-color: rgba(10, 11, 15, 0.62); margin-bottom: 5px; }
 .bag-dot { width: 11px; height: 11px; border-radius: 6px; margin-right: 9px; flex-shrink: 0; }
 .bag-text { font-size: 14px; }
+.bag-key { width: 18px; height: 18px; margin-right: 9px; border-radius: 4px; align-items: center; justify-content: center; background-color: rgba(255, 255, 255, 0.18); }
+.bag-key-text { font-size: 11px; -unity-font-style: bold; }
 .notices { position: absolute; right: 28px; bottom: 32px; align-items: flex-end; }
 .notice { padding: 8px 14px; border-radius: 8px; background-color: rgba(10, 11, 15, 0.78); margin-top: 6px; max-width: 340px; transition-property: opacity; transition-duration: 0.3s; }
 .notice.gone { opacity: 0; }

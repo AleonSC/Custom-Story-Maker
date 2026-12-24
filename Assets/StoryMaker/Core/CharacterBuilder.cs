@@ -294,13 +294,61 @@ namespace StoryMaker
             AddPart("Head", "skin", m, 0.35f);
         }
 
-        void Hands()
+        void Hands() => AddPart("Hands", "skin", Mirrored(HandMesh(hand)), 0.35f);
+
+        MeshData HandMesh(BlobGroup shape)
         {
             // Meshed in arm space so the grid lines up with the fingers.
             Vector3 origin = shoulderR + armDir * wrist;
-            var h = Sdf.Mesh(q => Sdf.Union(arm.Eval(origin + armRot * q), hand.Eval(origin + armRot * q), 0.02f), V(-0.06f, -0.24f, -0.075f), V(0.05f, 0.016f, 0.09f), 0.0056f * detail);
+            var h = Sdf.Mesh(q => Sdf.Union(arm.Eval(origin + armRot * q), shape.Eval(origin + armRot * q), 0.02f), V(-0.08f, -0.24f, -0.075f), V(0.05f, 0.016f, 0.09f), 0.0056f * detail);
             for (int i = 0; i < h.v.Count; i++) { h.v[i] = origin + armRot * h.v[i]; h.n[i] = armRot * h.n[i]; }
-            AddPart("Hands", "skin", Mirrored(h), 0.35f);
+            return h;
+        }
+
+        /// <summary>Where something held sits in the right hand bone's space, before the character's own scale.</summary>
+        public static Vector3 Palm(CharacterDef d) { var b = new CharacterBuilder(d, 1f); return V(-0.026f, -0.066f, 0.002f) * b.HandSize; }
+        float HandSize => M("handSize", 0.3f) * (female ? 0.92f : 1.02f);
+
+        /// <summary>A replacement for the "Hands" part with one or both hands closed around something.</summary>
+        public static SkinPart Grip(CharacterDef d, bool right, bool left, float detail = 1f)
+        {
+            var b = new CharacterBuilder(d, detail);
+            b.Sculpt();
+            var fist = b.Fist();
+            var m = new MeshData();
+            void Add(MeshData h, bool mirror)
+            {
+                int n = m.v.Count;
+                for (int i = 0; i < h.v.Count; i++) { m.v.Add(mirror ? Mir(h.v[i]) : h.v[i]); m.n.Add(mirror ? Mir(h.n[i]) : h.n[i]); m.uv.Add(h.uv[i]); }
+                for (int i = 0; i < h.t.Count; i += 3) { m.t.Add(h.t[i] + n); m.t.Add(h.t[mirror ? i + 2 : i + 1] + n); m.t.Add(h.t[mirror ? i + 1 : i + 2] + n); }
+            }
+            var open = right && left ? null : b.HandMesh(b.hand); var shut = b.HandMesh(fist);
+            Add(right ? shut : open, false); Add(left ? shut : open, true);
+            b.AddPart("Hands", "skin", m, 0.35f);
+            return b.model.parts[0];
+        }
+
+        /// <summary>The hand with its fingers curled around a handle that runs along the hand's own Z.</summary>
+        BlobGroup Fist()
+        {
+            float hs = HandSize, ar = segR[(int)Bone.UpperArmR] / 1.02f;
+            var g = new BlobGroup(0.009f);
+            Vector3 At(float x, float y, float z) => shoulderR + armRot * V(x * hs, -wrist + y * hs, z * hs);
+            g.Add(Blob.Cone(shoulderR + armRot * V(0, 0.05f - wrist, 0), shoulderR + armRot * V(0, -0.01f - wrist, 0), ar * 0.7f, ar * 0.6f));
+            g.Add(Blob.Ellipsoid(At(0.001f, -0.05f, 0), V(0.0175f, 0.046f, 0.038f) * hs, V(0, 0, 45)));
+            float[] fz = { 0.028f, 0.0095f, -0.0095f, -0.0275f }, size = { 1f, 1.04f, 1f, 0.92f };
+            for (int i = 0; i < 4; i++)
+            {
+                // Knuckle, along the front, back towards the palm, and the tip tucked in.
+                float z = fz[i], r = 0.0098f * hs * size[i];
+                Vector3 a = At(0.002f, -0.082f, z), b = At(-0.026f, -0.1f, z), c = At(-0.052f, -0.079f, z), d = At(-0.045f, -0.052f, z);
+                g.Add(Blob.Cone(a, b, r * 1.04f, r)); g.Add(Blob.Cone(b, c, r, r * 0.96f)); g.Add(Blob.Cone(c, d, r * 0.96f, r * 0.85f));
+            }
+            // The thumb closes over the fingers from the other side.
+            g.Add(Blob.Cone(At(-0.004f, -0.024f, 0.024f), At(-0.03f, -0.042f, 0.047f), 0.0128f * hs, 0.0112f * hs));
+            g.Add(Blob.Cone(At(-0.03f, -0.042f, 0.047f), At(-0.055f, -0.066f, 0.04f), 0.0112f * hs, 0.0092f * hs));
+            g.Close();
+            return g;
         }
 
         float Reach() => shoulderX + (wrist + 0.02f) * 0.7072f + 0.06f;
@@ -350,24 +398,39 @@ namespace StoryMaker
             AddPart(name, slot, m, 0.12f, w.skirt);
         }
 
+        /// <summary>How much of the arm a top covers, 0-1.</summary>
+        public static float Sleeve(CharacterDef d, string style)
+        {
+            float s = 0.42f, more = CharacterCatalog.Slider(d, "sleeves");
+            switch (style)
+            {
+                case "None": case "Inner": return 0;
+                case "Tank top": s = 0; break;
+                case "Dress": s = 0.24f; break;
+                case "Long sleeve": s = 0.97f; break;
+                case "Hoodie": case "Jacket": s = 0.98f; break;
+                case "Coat": s = 0.99f; break;
+                case "Robe": s = 1f; break;
+            }
+            return s <= 0 ? (more > 0.15f ? more : 0) : Mathf.Clamp(s + 0.5f * more, 0.18f, 1.01f);
+        }
+
         Garment Top(string style)
         {
             // thickness, sleeve (fraction of arm), hem height, how softly cloth hangs between arm and body
-            float th = 0.009f, sleeve = 0.42f, hem = hipY + 0.03f, drape = 0.044f, collar = 0.077f, open = 0, skirtTo = 0, flare = 0;
+            float th = 0.009f, sleeve = Sleeve(def, style), hem = hipY + 0.03f, drape = 0.044f, collar = 0.077f, open = 0, skirtTo = 0, flare = 0;
             switch (style)
             {
-                case "Long sleeve": sleeve = 0.97f; break;
-                case "Tank top": sleeve = 0; th = 0.007f; collar = 0.084f; break;
-                case "Hoodie": sleeve = 0.98f; th = 0.02f; hem = hipY - 0.02f; drape = 0.055f; collar = 0.066f; break;
-                case "Jacket": sleeve = 0.98f; th = 0.02f; hem = hipY - 0.01f; open = 0.018f; break;
-                case "Coat": sleeve = 0.99f; th = 0.022f; open = 0.016f; skirtTo = kneeY + 0.05f; flare = 0.06f; break;
-                case "Dress": sleeve = 0.24f; skirtTo = kneeY + 0.02f; flare = 0.16f; collar = 0.082f; break;
-                case "Robe": sleeve = 1f; th = 0.02f; skirtTo = AnkleY + 0.03f; flare = 0.12f; break;
-                case "Inner": sleeve = 0; th = 0.006f; break;
+                case "Tank top": th = 0.007f; collar = 0.084f; break;
+                case "Hoodie": th = 0.02f; hem = hipY - 0.02f; drape = 0.055f; collar = 0.066f; break;
+                case "Jacket": th = 0.02f; hem = hipY - 0.01f; open = 0.018f; break;
+                case "Coat": th = 0.022f; open = 0.016f; skirtTo = kneeY + 0.05f; flare = 0.06f; break;
+                case "Dress": skirtTo = kneeY + 0.02f; flare = 0.16f; collar = 0.082f; break;
+                case "Robe": th = 0.02f; skirtTo = AnkleY + 0.03f; flare = 0.12f; break;
+                case "Inner": th = 0.006f; break;
             }
             if (style != "Inner")
             {
-                sleeve = sleeve <= 0 ? (S("sleeves") > 0.15f ? S("sleeves") : 0) : Mathf.Clamp(sleeve + 0.5f * S("sleeves"), 0.18f, 1.01f);
                 if (skirtTo > 0) skirtTo = Mathf.Clamp(skirtTo - 0.3f * S("hem"), 0.04f, hipY - 0.12f); else hem -= 0.12f * S("hem");
                 th += Loose + 0.003f;
             }

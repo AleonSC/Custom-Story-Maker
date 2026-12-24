@@ -135,6 +135,7 @@ namespace StoryMaker
             Popups.CloseAll(); Popups.ClearToasts(); Panel.StopTyping();
             o.leave = StopPlaying;
             o.restart = () => { EndSession(); session = again(); };
+            o.retry = c => { EndSession(); o.from = c; session = again(); o.from = null; };
             again = () =>
             {
                 var p = new PlaySession(s, cam, o);

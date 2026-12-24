@@ -15,6 +15,9 @@ namespace StoryMaker
         /// <summary>Animations that hold a position instead of looping back to idle.</summary>
         public static bool IsHeld(string n) => n == "Sit" || n == "Sit on floor" || n == "Kneel" || n == "Lie down" || n == "Sleep" || n == "Fall down" || n == "Lean" || n == "Hands on hips" || n == "Arms crossed";
         public static bool Exists(string n) => Array.IndexOf(All, n) >= 0;
+        /// <summary>Played by the fighting itself, so not offered in menus.</summary>
+        public static readonly string[] Fights = { "Aim", "Guard", "On guard", "Swing right", "Swing left", "Chop", "Stab", "Jab right", "Jab left", "Throw", "Reload", "Hurt" };
+        public static bool IsFight(string n) => n != null && Array.IndexOf(Fights, n) >= 0;
     }
 
     /// <summary>Joint angles in degrees. Zero = standing straight with arms hanging down.</summary>
@@ -140,6 +143,45 @@ namespace StoryMaker
                     p[Bone.Chest] = E(6, -34 * k + 12); p.Arm(1, 60 + 28 * k, 6, 115 - 108 * k); p.Arm(-1, 58, 2, 122, -14); p.Leg(-1, 18, 16); p.Leg(1, -14, 12, 0, 6); p.hips.y = -0.03f;
                     break;
                 }
+                // ---- Fighting. The arms that hold a weapon are placed afterwards by the character's view. ----
+                case "Aim": Ready(p); p[Bone.Chest] = E(3, -14); p[Bone.Head] = E(2, 12, 3); p.Arm(1, 80, 4, 14); p.Arm(-1, 62, -12, 40, -20); break;
+                case "Guard": Ready(p); p[Bone.Chest] = E(6, -16); p[Bone.Head] = E(0, 14); p.Arm(1, 44, 4, 112, -14); p.Arm(-1, 62, 0, 104, -14); break;
+                case "On guard": Ready(p); p[Bone.Chest] = E(4, -10); p[Bone.Head] = E(0, 9); p.Arm(1, 34, 10, 64); p.Arm(-1, 14, 16, 46, -14); break;
+                case "Swing right": Swing(t, 1, p); break;
+                case "Swing left": Swing(t, -1, p); break;
+                case "Chop":
+                {
+                    float up = MathX.Smooth(0f, 0.13f, t), down = MathX.Smooth(0.14f, 0.26f, t), back = MathX.Smooth(0.36f, 0.6f, t), lift = up * (1 - down);
+                    Ready(p); down *= 1 - back;
+                    p[Bone.Spine] = E(-10 * lift + 16 * down); p[Bone.Chest] = E(-8 * lift + 16 * down, -10 * lift + 10 * down); p[Bone.Head] = E(6 * lift - 14 * down);
+                    p.Arm(1, 60 + 105 * lift - 6 * down, 8, 70 - 6 * lift - 52 * down); p.Arm(-1, 40, 8, 80);
+                    break;
+                }
+                case "Stab":
+                {
+                    float wind = MathX.Smooth(0f, 0.1f, t), go = MathX.Smooth(0.1f, 0.19f, t) * (1 - MathX.Smooth(0.28f, 0.5f, t)); wind *= 1 - MathX.Smooth(0.1f, 0.19f, t);
+                    Ready(p); p[Bone.Chest] = E(4 + 10 * go, 22 * wind - 34 * go); p[Bone.Head] = E(-4 * go, -16 * wind + 26 * go); p.hips.z = 0.05f * go; p.Leg(-1, 16 + 16 * go, 14 + 10 * go);
+                    p.Arm(1, 34 - 40 * wind + 54 * go, 8, 88 + 20 * wind - 82 * go, 0, 40 * go); p.Arm(-1, 36 - 30 * go, 10, 84 - 20 * go);
+                    break;
+                }
+                case "Jab right": Jab(t, 1, p); break;
+                case "Jab left": Jab(t, -1, p); break;
+                case "Throw":
+                {
+                    float wind = MathX.Smooth(0f, 0.2f, t), go = MathX.Smooth(0.22f, 0.36f, t), back = MathX.Smooth(0.5f, 0.75f, t); wind *= 1 - go; go *= 1 - back;
+                    Ready(p); p[Bone.Chest] = E(-8 * wind + 16 * go, 34 * wind - 26 * go); p[Bone.Head] = E(0, -26 * wind + 20 * go);
+                    p.Arm(1, 20 + 60 * wind + 50 * go, 8 + 66 * wind + 6 * go, 40 + 64 * wind - 26 * go); p.Arm(-1, 30 + 44 * wind - 30 * go, 10, 40 - 24 * wind);
+                    break;
+                }
+                case "Reload": Ready(p); p[Bone.Head] = E(16, -6); p[Bone.Chest] = E(5); p.Arm(1, 44, 2, 78, -12); p.Arm(-1, 40 - 14 * Pulse(t, 0.7f), 0, 92 - 26 * Pulse(t, 0.7f), -34); break;
+                case "Hurt":
+                {
+                    float k = MathX.Smooth(0f, 0.06f, t) * (1 - MathX.Smooth(0.1f, 0.42f, t));
+                    p[Bone.Spine] = E(12 * k); p[Bone.Chest] = E(12 * k, 16 * k); p[Bone.Head] = E(14 * k, -12 * k, 8 * k); p.hips.y -= 0.03f * k; p.hips.z = -0.05f * k; p.Leg(-1, 14 * k, 18 * k); p.Leg(1, -4 * k, 12 * k);
+                    p.Arm(1, 40 * k, 10 + 10 * k, 12 + 70 * k, -30 * k); p.Arm(-1, 30 * k, 10 + 10 * k, 12 + 78 * k, -30 * k);
+                    break;
+                }
+
                 case "Dance":
                 {
                     float b = t * 2 * Mathf.PI * 1.05f, s1 = Sin(b), c1 = Mathf.Abs(Sin(b));
@@ -178,6 +220,30 @@ namespace StoryMaker
                     break;
                 }
             }
+        }
+
+        /// <summary>Feet apart, knees soft.</summary>
+        static void Ready(BodyPose p) { p.Leg(-1, 16, 14, 3); p.Leg(1, -12, 12, 5, 4); p.hips.y = -0.025f; }
+
+        /// <summary>A sideways cut that starts on one side and ends on the other.</summary>
+        static void Swing(float t, int from, BodyPose p)
+        {
+            float wind = MathX.Smooth(0f, 0.1f, t), go = MathX.Smooth(0.1f, 0.24f, t), back = MathX.Smooth(0.34f, 0.58f, t);
+            float turn = from * (46 * wind * (1 - go) - 44 * go * (1 - back)), reach = go * (1 - back);
+            Ready(p);
+            p[Bone.Spine] = E(4, turn * 0.35f); p[Bone.Chest] = E(6, turn * 0.65f); p[Bone.Head] = E(0, -turn * 0.75f);
+            // Outward turns the straight arm round the body, so it sweeps instead of pumping.
+            float side = from * (1 - 2 * go);
+            p[Bone.UpperArmR] = E(-(66 + 10 * reach), Mathf.Lerp(0, 52 * side, Mathf.Max(wind, go) * (1 - back)), 0); p[Bone.ForearmR] = E(-(74 - 58 * Pulse(Mathf.Clamp(t - 0.06f, 0, 0.3f), 0.3f) - 10 * wind) ); p[Bone.HandR] = E(-10, 0, 0);
+            p.Arm(-1, 34 - 18 * reach, 14 + 14 * reach, 76 - 20 * reach);
+        }
+
+        static void Jab(float t, int side, BodyPose p)
+        {
+            float k = MathX.Smooth(0.03f, 0.11f, t) * (1 - MathX.Smooth(0.15f, 0.34f, t));
+            Evaluate("Guard", t, 0, p);
+            p[Bone.Chest] = E(6 + 4 * k, side > 0 ? -16 - 26 * k : -16 + 44 * k); p[Bone.Head] = E(0, side > 0 ? 14 + 24 * k : 14 - 40 * k);
+            p.Arm(side, side > 0 ? 44 + 42 * k : 62 + 26 * k, 4 - 6 * k, side > 0 ? 112 - 106 * k : 104 - 98 * k, -14 + 14 * k);
         }
 
         static void Stand(float t, BodyPose p)

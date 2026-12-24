@@ -21,6 +21,9 @@ namespace StoryMaker
                 return l[0];
             }
 
+            /// <summary>A weapon lying there to be picked up.</summary>
+            public void Take(string weapon, float x, float y, float z, float yaw = 0) { var l = PickUp(weapon); l[0].pos = V(x, y, z) + at; l[0].rot = V(0, yaw, 0); l[0].parent = root; list.AddRange(l); }
+
             /// <summary>A shelf-full of one product, standing on <paramref name="p"/>.</summary>
             public void Stock(Vector3 p, float length, float depth, System.Random r, int side = 1, string parent = null)
             {
