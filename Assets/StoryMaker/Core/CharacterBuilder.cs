@@ -194,15 +194,20 @@ namespace StoryMaker
         /// <summary>Where something held sits in the right hand bone's space, before the character's own scale.</summary>
         public static Vector3 Palm(CharacterDef d) { var b = new CharacterBuilder(d, 1f); return V(-0.026f, -0.066f, 0.002f) * b.HandSize; }
         /// <summary>Where a cigarette's filter sits between the first two fingers of the right hand, in the hand bone's space.</summary>
-        public static Vector3 Fingers(CharacterDef d) { var b = new CharacterBuilder(d, 1f); return V(-0.0155f, -0.133f, 0.0205f) * b.HandSize; }
+        public static Vector3 Fingers(CharacterDef d) { var b = new CharacterBuilder(d, 1f); return V(-0.0150f, -0.143f, 0.0215f) * b.HandSize; }
         float HandSize => M("handSize", 0.3f) * (female ? 0.92f : 1.02f);
 
         /// <summary>A replacement for the "Hands" part with one or both hands closed around something.</summary>
-        public static SkinPart Grip(CharacterDef d, bool right, bool left, float detail = 1f)
+        public static SkinPart Grip(CharacterDef d, bool right, bool left, float detail = 1f) => Swapped(d, detail, b => (right ? b.Fist() : null, left ? b.Fist() : null));
+        /// <summary>The same with a cigarette between the first two fingers of the right hand and the others curled up. The left hand is cupped.</summary>
+        public static SkinPart Smoker(CharacterDef d, float detail = 1f) => Swapped(d, detail, b => (b.Pinch(), b.Cup()));
+
+        /// <param name="shapes">Both hands, each shaped like a right one. Null leaves it open.</param>
+        static SkinPart Swapped(CharacterDef d, float detail, Func<CharacterBuilder, (BlobGroup right, BlobGroup left)> shapes)
         {
             var b = new CharacterBuilder(d, detail);
             b.Sculpt();
-            var fist = b.Fist();
+            var (right, left) = shapes(b);
             var m = new MeshData();
             void Add(MeshData h, bool mirror)
             {
@@ -210,8 +215,7 @@ namespace StoryMaker
                 for (int i = 0; i < h.v.Count; i++) { m.v.Add(mirror ? Mir(h.v[i]) : h.v[i]); m.n.Add(mirror ? Mir(h.n[i]) : h.n[i]); m.uv.Add(h.uv[i]); }
                 for (int i = 0; i < h.t.Count; i += 3) { m.t.Add(h.t[i] + n); m.t.Add(h.t[mirror ? i + 2 : i + 1] + n); m.t.Add(h.t[mirror ? i + 1 : i + 2] + n); }
             }
-            var open = right && left ? null : b.HandMesh(b.hand); var shut = b.HandMesh(fist);
-            Add(right ? shut : open, false); Add(left ? shut : open, true);
+            Add(b.HandMesh(right ?? b.hand), false); Add(b.HandMesh(left ?? b.hand), true);
             b.AddPart("Hands", "skin", m, 0.35f);
             return b.model.parts[0];
         }
@@ -234,6 +238,43 @@ namespace StoryMaker
             // The thumb closes over the fingers from the other side.
             g.Add(Blob.Cone(At(-0.006f, -0.026f, 0.026f), At(-0.032f, -0.046f, 0.048f), 0.0140f * hs, 0.0114f * hs), 0.014f);
             g.Add(Blob.Cone(At(-0.032f, -0.046f, 0.048f), At(-0.058f, -0.070f, 0.040f), 0.0112f * hs, 0.0092f * hs), 0.006f);
+            g.Close();
+            return g;
+        }
+
+        BlobGroup Cup() { var g = new BlobGroup(0.009f); HandShape(g, HandSize, segR[(int)Bone.UpperArmR] / 1.06f, 2.6f); g.Close(); return g; }
+
+        /// <summary>The first two fingers nearly straight with a gap between them, the others curled into the palm.</summary>
+        BlobGroup Pinch()
+        {
+            float hs = HandSize, ar = segR[(int)Bone.UpperArmR] / 1.06f;
+            var g = new BlobGroup(0.009f);
+            Vector3 At(float x, float y, float z) => shoulderR + armRot * V(x * hs, -wrist + y * hs, z * hs);
+            Palmed(g, At, hs, ar);
+            for (int i = 0; i < 4; i++)
+            {
+                float z = FingerZ[i], r = FingerR[i] * hs, l = FingerL[i], k = KnuckleY[i];
+                g.Add(Blob.Ball(At(0.0030f, k - 0.001f, z), r * 0.92f), 0.007f);
+                if (i < 2)
+                {
+                    // Bent a little, and apart at the middle joint, where the cigarette is.
+                    float a = 0, side = i == 0 ? 0.055f : -0.03f; Vector3 p = V(-0.002f, k, z);
+                    for (int j = 0; j < 3; j++)
+                    {
+                        a += j == 0 ? 4 + 3 * i : 9 + 3 * i; float len = l * (j == 0 ? 0.46f : j == 1 ? 0.30f : 0.24f);
+                        var q = p + V(-Mathf.Sin(a * MathX.Deg) * len, -Mathf.Cos(a * MathX.Deg) * len, side * len);
+                        g.Add(Blob.Cone(At(p.x, p.y, p.z), At(q.x, q.y, q.z), r * (1 - 0.07f * j), r * (0.93f - 0.075f * j)), 0.002f); p = q;
+                    }
+                    continue;
+                }
+                float c = i == 2 ? 0.75f : 1;                                                    // the ring finger is half open
+                Vector3 b0 = At(0.001f, k, z), b1 = At(-0.026f * c - 0.004f, k - 0.021f / c, z), b2 = At(-0.050f * c, k - 0.004f - 0.016f * (1 - c) * 4, z), b3 = At(-0.047f * c, k + 0.020f - 0.05f * (1 - c), z);
+                g.Add(Blob.Cone(b0, b1, r * 1.02f, r), 0.004f); g.Add(Blob.Cone(b1, b2, r, r * 0.95f), 0.004f); g.Add(Blob.Cone(b2, b3, r * 0.95f, r * 0.84f), 0.004f);
+            }
+            // The thumb rests against the side of the curled fingers.
+            g.Add(Blob.Cone(At(-0.006f, -0.026f, 0.026f), At(-0.026f, -0.054f, 0.042f), 0.0143f * hs, 0.0112f * hs), 0.015f);
+            g.Add(Blob.Cone(At(-0.026f, -0.054f, 0.042f), At(-0.042f, -0.078f, 0.036f), 0.0110f * hs, 0.0096f * hs), 0.004f);
+            g.Add(Blob.Cone(At(-0.042f, -0.078f, 0.036f), At(-0.052f, -0.094f, 0.024f), 0.0096f * hs, 0.0080f * hs), 0.003f);
             g.Close();
             return g;
         }

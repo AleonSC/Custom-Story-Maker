@@ -12,7 +12,7 @@ namespace StoryMaker
     public enum TriggerActivator { Player, AnyCharacter, SpecificCharacter }
     public enum VolumeShape { Box, Sphere, Cylinder }
     public enum VarType { YesNo, Number, Text }
-    public enum CondKind { Variable, HasItem, TriggerFired, ObjectVisible, ObjectiveDone, Chance, Health, Defeated, Holding }
+    public enum CondKind { Variable, HasItem, TriggerFired, ObjectVisible, ObjectiveDone, Chance, Health, Defeated, Holding, Driving }
     public enum CondOp { Equals, NotEquals, Greater, GreaterOrEqual, Less, LessOrEqual }
 
     public sealed class Story
@@ -140,6 +140,7 @@ namespace StoryMaker
         public TextDef text;
         public EffectDef effect;
 
+        public DriveDef drive;            // the player can get in and drive it, or null
         public List<PathDef> paths;       // movements recorded for it, or null
         internal PropMoves.Run run;       // what it is doing with them while a story plays
 
@@ -255,6 +256,13 @@ namespace StoryMaker
         public CameraMove move;              // the zoom isn't used
         public string alone = "";            // how it plays without a step: not at all, "Loop" or "Back and forth"
         public float start;                  // seconds into it to begin with, so several things can follow one route
+    }
+
+    /// <summary>Something the player can drive. The driver isn't shown, so it suits a car with a cabin.</summary>
+    public sealed class DriveDef
+    {
+        public float speed = 16f;            // metres a second, flat out
+        public string sound = "Engine";      // rises with the speed, empty = silent
     }
 
     public sealed class SoundDef

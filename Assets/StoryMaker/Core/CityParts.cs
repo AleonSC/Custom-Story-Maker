@@ -119,7 +119,7 @@ namespace StoryMaker
                     if (away < 0.5f || away > 4.2f) continue;
                     float tall = away < 1.6f ? Between(16, 46) : away < 2.9f ? Between(44, 96) : 60 + 92 * Mathf.Pow((float)r.NextDouble(), 1.8f), w = Between(15, 25), d = Between(15, 25);
                     var at = V(x * block + Between(-2, 2), 0, z * block + Between(-2, 2)); string c = light[r.Next(light.Length)];
-                    b.S("Cube", at + V(0, tall / 2, 0), V(w, tall, d), c, "Window lights").Glow(Between(0.8f, 1.5f)).Tiling(Between(28, 42)).Shiny(0.6f).Ghost().Named("Tower");
+                    b.S(tall < 104 && (x + z) % 2 != 0 ? "Stepped tower" : "Cube", at + V(0, tall / 2, 0), V(w, tall, d), c, "Window lights").Glow(Between(0.8f, 1.5f)).Tiling(Between(28, 42)).Shiny(0.6f).Ghost().Named("Tower");
                     if (tall < 104) continue;
                     // The tallest get a mast with a red light.
                     b.S("Cut pyramid", at + V(0, tall + 4, 0), V(w * 0.7f, 8, d * 0.7f), "#50555D", "Concrete").Ghost().Named("Tower top"); if (r.Next(3) == 0) { b.S("Cylinder", at + V(0, tall + 16, 0), V(0.6f, 18, 0.6f), Iron).Ghost().Named("Mast"); b.S("Sphere", at + V(0, tall + 25, 0), V(1.8f, 1.8f, 1.8f), "#FF3B30").Glow(4).Ghost().Named("Warning light"); }

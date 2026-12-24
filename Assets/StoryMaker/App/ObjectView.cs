@@ -139,7 +139,7 @@ namespace StoryMaker
             }
             // Patterned shapes get a mesh whose texture isn't stretched; plain ones can all share.
             string old = fitKey;
-            if (s.surface.pattern != "Plain" && s.surface.pattern != "") filter.sharedMesh = Looks.Fit(s.shape, t.lossyScale, s.surface.tiling, out fitKey);
+            if (s.surface.pattern != "Plain" && s.surface.pattern != "") filter.sharedMesh = Looks.Fit(s.shape, t.lossyScale, s.surface.pattern, s.surface.tiling, out fitKey);
             else { filter.sharedMesh = Looks.Shape(s.shape); fitKey = null; }
             Looks.Return(old);
             PaintNow();

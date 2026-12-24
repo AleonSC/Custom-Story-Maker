@@ -61,6 +61,9 @@ namespace StoryMaker
 
         public static bool Run => Shift || Pad != null && (Pad.leftTrigger.isPressed || Pad.leftStickButton.isPressed);
         public static bool Jump => Down(Key.Space) || Pad != null && Pad.buttonSouth.wasPressedThisFrame;
+        /// <summary>The wheel and the pedals of a car.</summary>
+        public static Vector2 Drive { get { var v = Move; if (Pad != null) v.y = Mathf.Clamp(v.y + Pad.rightTrigger.ReadValue() - Pad.leftTrigger.ReadValue(), -1f, 1f); return v; } }
+        public static bool Brake => Held(Key.Space) || Pad != null && Pad.buttonSouth.isPressed;
         public static bool Use => Down(Key.E) || Pad != null && Pad.buttonWest.wasPressedThisFrame;
         // ---- Fighting ----
         public static bool Attack => MouseDown(0) || Pad != null && Pad.rightTrigger.wasPressedThisFrame;

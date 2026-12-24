@@ -196,7 +196,7 @@ namespace StoryMaker
             limbLines.Draw(0.010f, female ? 0.0012f : 0.0026f, At(elbow - 0.004f, -0.022f, 0.036f * armK), At(elbow - 0.004f, 0.022f, 0.036f * armK));                                                // crook of the arm
 
             float hs = HandSize;
-            HandShape(hs, ar);
+            HandShape(hand, hs, ar);
 
             // ---- Legs (right side) ----
 
@@ -300,14 +300,15 @@ namespace StoryMaker
         // Fingers from the first to the little one: where they start across the palm, how long and how thick they are.
         static readonly float[] FingerZ = { 0.0285f, 0.0096f, -0.0093f, -0.0268f }, FingerL = { 0.073f, 0.081f, 0.075f, 0.059f }, FingerR = { 0.0092f, 0.0094f, 0.0090f, 0.0080f }, KnuckleY = { -0.088f, -0.092f, -0.089f, -0.082f };
 
-        void HandShape(float hs, float ar)
+        /// <param name="curl">How far the fingers bend, 1 = as in a hand at rest.</param>
+        void HandShape(BlobGroup hand, float hs, float ar, float curl = 1)
         {
             Vector3 H(float x, float y, float z) => shoulderR + armRot * V(x * hs, -wrist + y * hs, z * hs);
             Palmed(hand, H, hs, ar);
             for (int i = 0; i < 4; i++)
             {
                 // Three bones each, bending a little more towards the little finger, as a hand at rest does.
-                float z = FingerZ[i], l = FingerL[i], r = FingerR[i] * hs, bend = 9 + 3.5f * i, a = 0; Vector3 p = V(-0.002f, KnuckleY[i], z);
+                float z = FingerZ[i], l = FingerL[i], r = FingerR[i] * hs, bend = (9 + 3.5f * i) * curl, a = 0; Vector3 p = V(-0.002f, KnuckleY[i], z);
                 for (int j = 0; j < 3; j++)
                 {
                     a += j == 0 ? bend * 0.6f : bend; float len = l * (j == 0 ? 0.46f : j == 1 ? 0.30f : 0.24f), spread = z * 0.3f;

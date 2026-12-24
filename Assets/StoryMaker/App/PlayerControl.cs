@@ -51,6 +51,13 @@ namespace StoryMaker
             speed = Vector3.zero; fall = 0f; platform = null; safe = at;
         }
 
+        // ---- In a car ----
+
+        /// <summary>Out of sight and out of the way of physics while they are at the wheel.</summary>
+        public void Board() { body.enabled = false; platform = null; person.view.StopPlaying(); person.view.Hide(true); }
+        public void Sit(Vector3 at, float yaw) { person.Settle(); person.view.gait = null; go.transform.SetPositionAndRotation(at, Quaternion.Euler(0, yaw, 0)); }
+        public void Alight(Vector3 at, Quaternion q) { person.view.Hide(false); person.view.anim = "Idle"; Put(at, q); }
+
         public void Tick(float dt, bool frozen)
         {
             Fit();

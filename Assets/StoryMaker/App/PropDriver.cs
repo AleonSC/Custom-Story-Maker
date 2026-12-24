@@ -14,8 +14,7 @@ namespace StoryMaker
         // Kept in the space of whatever the prop is attached to, so it can be steered around a moving ship.
         Vector3 pos; Quaternion rot;
         Vector3 home, homeRot; Quaternion facing;           // where it stands in the scene; the recording is measured from there
-        // Its size along the way it drives, and how it sits on the ground.
-        readonly Vector3 middle, half; readonly Quaternion sit; readonly float above, size;
+        readonly Chassis body;
         float speed, wheel; Vector3 glide; Vector2 turn; float length;
         float yaw, pitch = 18f, far, near, idle;
 
@@ -23,7 +22,7 @@ namespace StoryMaker
             ? "WASD to move · E / Q for up / down · Hold the right mouse button to turn it · Mouse to look around · Shift for fast, C for slow"
             : "W / S to drive · A / D to steer · Mouse to look around · Scroll for distance · Shift for fast, C for slow";
         protected override bool Loops => true;
-        public override bool Back => phase == Phase.Recording && length > half.z * 4f && CameraMoves.Meet(samples[0].at, samples[samples.Count - 1].at, length);
+        public override bool Back => phase == Phase.Recording && length > body.half.z * 4f && CameraMoves.Meet(samples[0].at, samples[samples.Count - 1].at, length);
 
         /// <param name="standing">Where it is when the scene opens. It may be somewhere else by now.</param>
         public PropDriver(World world, ObjectView prop, FilmJob job, SceneObject standing, bool bars)
@@ -42,39 +41,8 @@ namespace StoryMaker
             pos = d.pos; rot = MathX.Euler(d.rot);
             if (settle && job.last != null) { pos = d.pos = job.last.pos; d.rot = job.last.rot; rot = MathX.Euler(d.rot); }
             prop.Place();
-            var at = on.TransformPoint(pos); var now = on.rotation * rot;
-            Measure(prop.t, now, out var full, out _);
-            // Things drive forwards, unless they are clearly longer the other way, like a train seen from the side.
-            bool sideways = full.x > full.z * 2.5f;
-            yaw = Heading(now * (sideways ? Vector3.right : Vector3.forward));
-            var level = Quaternion.Euler(0, yaw, 0);
-            sit = Quaternion.Angle(now * Quaternion.Inverse(level), Quaternion.identity) < 45f || sideways && (now * Vector3.up).y > 0.7f
-                ? Quaternion.Euler(0, sideways ? -90f : 0f, 0) : Quaternion.Inverse(level) * now;
-            Measure(prop.t, now * Quaternion.Inverse(sit), out half, out middle);
-            size = Mathf.Clamp(Mathf.Sqrt(half.z * 0.5f), 0.35f, 1.5f);
-            far = near = Mathf.Clamp(half.magnitude * 2.6f + 0.6f, 0.8f, 45f);
-            above = Navigator.Ground(at, out var y, 0.5f, 6f) ? Mathf.Max(0f, at.y - y) : 0f;
-        }
-
-        static float Heading(Vector3 v) => Mathf.Atan2(v.x, v.z) * Mathf.Rad2Deg;
-
-        /// <summary>Half its size and where its middle is, seen along the given directions.</summary>
-        static void Measure(Transform t, Quaternion along, out Vector3 half, out Vector3 middle)
-        {
-            var q = Quaternion.Inverse(along); Vector3 lo = Vector3.one * float.MaxValue, hi = -lo;
-            foreach (var r in t.GetComponentsInChildren<Renderer>())
-            {
-                if (r is ParticleSystemRenderer || r.gameObject.layer == Looks.HandleLayer) continue;
-                var b = r.localBounds;
-                for (int i = 0; i < 8; i++)
-                {
-                    var corner = b.center + Vector3.Scale(b.extents, new Vector3((i & 1) * 2 - 1, (i >> 1 & 1) * 2 - 1, (i >> 2) * 2 - 1));
-                    var p = q * (r.transform.TransformPoint(corner) - t.position);
-                    lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p);
-                }
-            }
-            bool any = lo.x <= hi.x;
-            half = any ? Vector3.Max((hi - lo) / 2f, Vector3.one * 0.05f) : Vector3.one * 0.25f; middle = any ? (hi + lo) / 2f : Vector3.zero;
+            body = new Chassis(prop.t, on.rotation * rot, out yaw);
+            far = near = Mathf.Clamp(body.half.magnitude * 2.6f + 0.6f, 0.8f, 45f);
         }
 
         // ---- Recording ----
@@ -123,7 +91,7 @@ namespace StoryMaker
 
             // The camera pulls in quickly when something is in the way, and eases back out.
             look = Quaternion.Euler(pitch, yaw, 0);
-            var focus = on.TransformPoint(pos) + Frame * middle + Vector3.up * (half.y * 0.5f);
+            var focus = on.TransformPoint(pos) + Frame * body.middle + Vector3.up * (body.half.y * 0.5f);
             float want = far;
             if (Physics.SphereCast(focus, 0.2f, look * Vector3.back, out var hit, want, Looks.SolidMask, QueryTriggerInteraction.Ignore)) want = Mathf.Max(0.4f, hit.distance);
             near = want < near ? want : Mathf.MoveTowards(near, want, (4f + far) * dt);
@@ -131,13 +99,13 @@ namespace StoryMaker
         }
 
         /// <summary>The way it drives, tilted with the ground.</summary>
-        Quaternion Frame => on.rotation * rot * Quaternion.Inverse(sit);
-        float Front => Heading(Frame * Vector3.forward);
+        Quaternion Frame => on.rotation * rot * Quaternion.Inverse(body.sit);
+        float Front => Chassis.Heading(Frame * Vector3.forward);
 
         void Fly(float dt, Vector2 stick, float rise, Vector2 mouse)
         {
             var to = Quaternion.Euler(0, yaw, 0) * new Vector3(stick.x, 0, stick.y) + Vector3.up * rise;
-            glide = Vector3.Lerp(glide, Vector3.ClampMagnitude(to, 1f) * ((Keys.Fast ? 14f : Keys.Slow ? 1f : 4.5f) * size), Ease(4f, dt));
+            glide = Vector3.Lerp(glide, Vector3.ClampMagnitude(to, 1f) * ((Keys.Fast ? 14f : Keys.Slow ? 1f : 4.5f) * body.size), Ease(4f, dt));
             pos += on.InverseTransformVector(glide * dt);
             turn += mouse; var now = turn * Ease(10f, dt); turn -= now;
             rot = Quaternion.Inverse(on.rotation) * (Quaternion.AngleAxis(now.x, Vector3.up) * Quaternion.AngleAxis(-now.y, Quaternion.Euler(0, yaw, 0) * Vector3.right) * (on.rotation * rot));
@@ -145,34 +113,12 @@ namespace StoryMaker
 
         void Drive(float dt, Vector2 stick)
         {
-            float top = 18f * size, want = stick.y * (stick.y < 0f ? 0.5f : 1f) * (Keys.Fast ? top : (Keys.Slow ? 2.5f : 8f) * size);
+            float size = body.size, top = 18f * size, want = stick.y * (stick.y < 0f ? 0.5f : 1f) * (Keys.Fast ? top : (Keys.Slow ? 2.5f : 8f) * size);
             speed = Mathf.MoveTowards(speed, want, (want * speed < 0f ? 15f : 6f) * size * dt);
             wheel = Mathf.Lerp(wheel, stick.x * Mathf.Lerp(34f, 9f, Mathf.Abs(speed) / top), Ease(5f, dt));
-
-            // It turns round its back wheels, like a car does.
-            var frame = Frame; float heading = Heading(frame * Vector3.forward), axles = half.z * 1.2f;
-            float bend = Mathf.Clamp(speed / axles * Mathf.Tan(wheel * Mathf.Deg2Rad) * Mathf.Rad2Deg, -140f, 140f) * dt;
-            Vector3 was = Quaternion.Euler(0, heading, 0) * Vector3.forward, now = Quaternion.Euler(0, heading + bend, 0) * Vector3.forward;
-            var at = on.TransformPoint(pos) + was * (speed * dt) + (now - was) * (axles / 2f);
-            frame = Quaternion.AngleAxis(bend, Vector3.up) * frame;
-
-            // The ground is felt at the front, the back and both sides, a little above and well below where the slope so far says it is.
-            Vector3 foot = at + Vector3.down * above, up = frame * Vector3.up, right = Vector3.Cross(Vector3.up, now);
-            Vector3 l = now * (half.z * 0.6f), w = right * (half.x * 0.6f), c = now * middle.z + right * middle.x;
-            float climb = Mathf.Clamp(half.z * 0.4f, 0.12f, 0.7f);
-            float Height(Vector3 off)
-            {
-                var p = foot + off; p.y -= (up.x * off.x + up.z * off.z) / up.y;
-                return Navigator.Ground(p, out var y, climb, 6f) ? y : p.y;
-            }
-            float front = Height(c + l), back = Height(c - l), one = Height(c + w), other = Height(c - w);
-            var slope = Vector3.Cross(l * 2f + Vector3.up * (front - back), w * 2f + Vector3.up * (one - other)).normalized;
-            if (slope.y < 0.75f) slope = up;                                      // a wall or a cliff edge
-            frame = Quaternion.Slerp(frame, Quaternion.LookRotation(Vector3.ProjectOnPlane(now, slope), slope), Ease(18f, dt));
-            float ground = (front + back + one + other) / 4f + (slope.x * c.x + slope.z * c.z) / slope.y;
-            at.y = Mathf.MoveTowards(foot.y, ground, (Mathf.Abs(speed) * 0.7f + 2.5f) * dt) + above;
-
-            pos = on.InverseTransformPoint(at); rot = Quaternion.Inverse(on.rotation) * frame * sit;
+            var at = on.TransformPoint(pos); var frame = Frame;
+            body.Roll(ref at, ref frame, speed, wheel, dt);
+            pos = on.InverseTransformPoint(at); rot = Quaternion.Inverse(on.rotation) * frame * body.sit;
         }
     }
 }

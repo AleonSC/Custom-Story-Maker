@@ -97,7 +97,7 @@ namespace StoryMaker
             ground.transform.localPosition = new Vector3(0, -1f, 0); ground.transform.localScale = s;
             float tile = Tile(env.groundPattern);
             var key = size.ToString("0.0") + "|" + tile;
-            if (groundMesh != key) { groundMesh = key; Looks.Return(groundKey); ground.GetComponent<MeshFilter>().sharedMesh = Looks.Fit("Cube", s, tile, out groundKey); }
+            if (groundMesh != key) { groundMesh = key; Looks.Return(groundKey); ground.GetComponent<MeshFilter>().sharedMesh = Looks.Fit("Cube", s, "", tile, out groundKey); }
             groundMat = Looks.Surface(groundMat, Bare(env));
             ground.GetComponent<MeshRenderer>().sharedMaterial = groundMat;
         }

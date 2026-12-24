@@ -24,10 +24,12 @@ namespace StoryMaker.Tests
             yield return 0.2f;
             if (r.choices.Count > 0) { r.picked = pick(r.choices); log.Add("> " + r.choices[r.picked]); }
         }
-        public IEnumerator Perform(StoryAction a, FlowContext c) { log.Add("*" + a.type); yield return 0.1f; }
+        public IEnumerator Perform(StoryAction a, FlowContext c) { log.Add("*" + a.type); if (a.type == "drive") car = a.Str("do") == "Get in" ? a.Str("what") : null; yield return 0.1f; }
         public void ChangeScene(string id, string fade) => runner.EnterScene(story.Scene(id));
         public void ShowEnding(string name, string text, string mood) => ending = name;
         public bool IsVisible(string id) => true;
+        public string car;                              // what the player is driving
+        public bool IsDriving(string id) => car != null && (string.IsNullOrEmpty(id) || id == car);
         public void CutsceneStarts(StoryAction a) => log.Add("cutscene");
         public void CutsceneEnds(StoryAction a) => log.Add("cutscene over");
         public void Notify(string message) { }
@@ -180,8 +182,58 @@ namespace StoryMaker.Tests
         [Test]
         public void NewStoriesHaveNoErrors()
         {
-            foreach (var s in new[] { StoryFactory.Blank(), StoryFactory.Sample() })
+            foreach (var s in new[] { StoryFactory.Blank(), StoryFactory.Sample(), StoryFactory.SmokeBreak() })
                 Assert.IsEmpty(StoryValidator.Check(s).Where(i => i.level == IssueLevel.Error).Select(i => i.message));
+        }
+
+        [TestCase("Come with me", "West end", "Passenger Seat")]
+        [TestCase("And you", "East end", "Special Delivery")]
+        [TestCase("Wrong alley", "", "Wrong Alley")]
+        public void DrivesUpParksAndTalksToHer(string say, string way, string ending)
+        {
+            var s = StoryJson.LoadStory(StoryJson.ToJson(StoryFactory.SmokeBreak())); var o = s.StartScene.objects;
+            var h = new FakeHost(s) { pick = choices => Mathf.Max(0, choices.FindIndex(c => c.Contains(say))) };
+            bool Enter(string name) { bool ok = h.runner.AreaEntered(h.Trigger(name), ActionCatalog.Player); h.Run(20); return ok; }
+            h.runner.EnterScene(s.StartScene); h.Run(6);
+            var car = s.StartScene.Find(h.car); Assert.AreEqual("Your car", car.name, "It opens at the wheel"); Assert.IsNotNull(car.drive);
+            Assert.IsFalse(Enter("Out of the car"), "Still at the wheel"); Assert.IsFalse(Enter("West end"), "Not before she has spoken");
+            Assert.IsTrue(Enter("At the bay"));
+            h.car = null; Assert.IsTrue(Enter("Out of the car")); CollectionAssert.Contains(h.log, "cutscene over");
+            Assert.IsTrue(h.Use("Talk to her", 60));
+            if (way != "") { Assert.IsNull(h.ending); Assert.IsFalse(Enter(way), "Not on foot"); h.car = car.id; Assert.IsTrue(Enter(way)); }
+            Assert.AreEqual(ending, h.ending);
+            // Its own lane is free, and there is road under it all the way from where it starts to both ends.
+            foreach (var x in o.Where(x => PropMoves.Alone(x) != null && x.pos.y < 1)) Assert.Less(x.pos.z, 0);
+            var roads = o.Where(x => x.name == "Road" && x.shape.solid).Select(x => (at: Xf.World(o, x).pos, half: x.scale * 0.5f)).ToList();
+            for (float x = o.Find(t => t.name == "West end").pos.x - 4; x < o.Find(t => t.name == "East end").pos.x + 4; x++) Assert.IsTrue(roads.Exists(r => Mathf.Abs(x - r.at.x) <= r.half.x && Mathf.Abs(car.pos.z - r.at.z) <= r.half.z && Mathf.Abs(r.at.y + r.half.y - car.pos.y) < 0.01f), "No road at " + x);
+            // Pathfinding covers everything solid, so the far side of the city stays out of it.
+            Assert.Less(o.Where(x => x.shape != null && x.shape.solid).Max(x => Mathf.Abs(Xf.World(o, x).pos.z)), 25);
+        }
+
+        [Test]
+        public void CarsSpeedUpBrakeAndSteer()
+        {
+            float Hold(float speed, float pedal, bool brake, float seconds) { for (float t = 0; t < seconds; t += 0.02f) speed = Steering.Speed(speed, pedal, brake, 16, 0.02f); return speed; }
+            Assert.AreEqual(16, Hold(0, 1, false, 10), 0.2f, "Top speed"); Assert.AreEqual(0, Hold(16, 0, false, 20), 0.01f, "Rolls to a stop"); Assert.AreEqual(0, Hold(16, 0, true, 2), 0.01f, "Handbrake");
+            float back = Hold(0, -1, false, 10); Assert.Less(back, -2); Assert.Greater(back, -16 * 0.6f, "Slower backwards"); Assert.Greater(Hold(16, -1, false, 0.5f), 0, "Brakes before it reverses");
+            float wheel = 0; for (int i = 0; i < 100; i++) wheel = Steering.Wheel(wheel, 1, 5, 16, 0.02f);
+            Assert.Greater(wheel, 0); Assert.Greater(Steering.Bend(5, wheel, 2.6f), 0, "To the right"); Assert.Less(Steering.Bend(-5, wheel, 2.6f), 0, "The other way round backwards"); Assert.AreEqual(0, Steering.Bend(0, wheel, 2.6f), 1e-4f, "Not on the spot");
+        }
+
+        [Test]
+        public void DrivingIsSavedCheckedAndExplained()
+        {
+            var s = StoryFactory.Blank(); var o = s.StartScene.objects; var car = SetPieces.AddTo(o, "Taxi", Vector3.zero); var crate = SetPieces.AddTo(o, "Crate", new Vector3(5, 0, 0));
+            foreach (var p in new[] { "Car", "Taxi", "Police car", "Pickup truck", "Delivery van", "Ambulance", "Fire truck", "Neon car", "Flying car" }) Assert.IsNotNull(SetPieces.Build(p)[0].drive, p);
+            Assert.IsNull(crate.drive);
+            car.drive.speed = 900; o.Add(new SceneObject { kind = ObjKind.Marker, name = "M", marker = new MarkerDef(), drive = new DriveDef() });
+            var back = StoryJson.LoadStory(StoryJson.ToJson(s)).StartScene;
+            Assert.AreEqual(60, back.Find(car.id).drive.speed); Assert.IsNull(back.objects.Find(x => x.name == "M").drive);
+            StoryAction get = Make.Do("drive", "do", "Get in", "what", car.id), leave = Make.Do("drive", "do", "Get out"); var on = new Condition { kind = CondKind.Driving, target = car.id };
+            StringAssert.Contains("Taxi", ActionCatalog.Summary(get, s, s.StartScene)); StringAssert.DoesNotContain("Taxi", ActionCatalog.Summary(leave, s, s.StartScene));
+            o.Add(Make.Trigger("Go", TriggerWhen.SceneStarts, default, One, get)); Assert.IsEmpty(StoryValidator.Check(s).Where(i => i.message.Contains("driven")));
+            get.Set("what", crate.id); Assert.IsNotEmpty(StoryValidator.Check(s).Where(i => i.message.Contains("driven")));
+            var (h, _) = Start(Make.If(on, new[] { Make.Do("end", "name", "At the wheel") }, new[] { Make.Do("end", "name", "On foot") })); h.car = car.id; h.Run(1); Assert.AreEqual("At the wheel", h.ending);
         }
     }
 }

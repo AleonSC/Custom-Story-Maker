@@ -111,7 +111,7 @@ namespace StoryMaker.Tests
                 var m = new EditorModel(StoryFactory.Blank());
                 var sc = m.AddScene("Somewhere", p.piece); m.story.startScene = sc.id;
                 CollectionAssert.AllItemsAreUnique(sc.objects.Select(o => o.id), p.piece);
-                Assert.Less(sc.objects.Count, 600, p.piece + " is heavy");
+                Assert.Less(sc.objects.Count, 650, p.piece + " is heavy");
                 foreach (var o in sc.objects) Assert.IsTrue(o.parent.Length == 0 || sc.Find(o.parent) != null, p.piece + ": " + o.name + " isn't attached");
                 Assert.IsEmpty(StoryValidator.Check(m.story).Where(i => i.level != IssueLevel.Tip).Select(i => i.message), p.piece);
                 Assert.AreEqual(sc.objects.Count, StoryJson.Clone(m.story).Scene(sc.id).objects.Count, p.piece);
@@ -162,6 +162,54 @@ namespace StoryMaker.Tests
             m.AddScene("City 2", "Neon street"); Assert.AreEqual(cast, m.story.characters.Count);
         }
         const float Walk = 0.16f;
+
+        [Test]
+        public void EveryBuildingInTheNeonStreetHasARoof()
+        {
+            var o = StoryFactory.NewScene("City", "Neon street").objects; int tops = 0;
+            // Lit windows go round a building, never across the top of it.
+            foreach (var x in o.Where(x => x.shape != null && x.shape.surface.pattern == "Window lights" && x.scale.y > 5))
+            {
+                var m = ShapeLibrary.Get(x.shape.shape).Fitted(x.scale, x.shape.surface.pattern, x.shape.surface.tiling); tops++;
+                for (int i = 0; i < m.t.Count; i += 3)
+                {
+                    var n = Vector3.Cross(m.v[m.t[i + 1]] - m.v[m.t[i]], m.v[m.t[i + 2]] - m.v[m.t[i]]).normalized;
+                    if (n.y > 0.9f) for (int k = 0; k < 3; k++) Assert.AreEqual(Vector2.zero, m.uv[m.t[i + k]], x.name);
+                }
+                // Those along the street also have a deck, a low wall and things standing on it.
+                if (x.name != "Floors above the roof") continue;
+                float top = x.pos.y + x.scale.y / 2; bool Over(SceneObject y) => Mathf.Abs(y.pos.x - x.pos.x) < 0.1f && y.pos.y + y.scale.y / 2 > top && Mathf.Abs(y.pos.z - x.pos.z) < 1 && y.scale.x > x.scale.x * 0.8f;
+                Assert.IsTrue(o.Exists(y => y.name == "Roof and ledges" && Over(y)) && o.Exists(y => y.name == "Rooftop units" && Over(y)), "Bare at " + x.pos);
+            }
+            Assert.Greater(tops, 40);
+            foreach (var x in o.Where(x => x.name == "Back of a building")) Assert.IsTrue(o.Exists(y => y.name == "Back roof" && Mathf.Abs(y.pos.x - x.pos.x) < 0.1f));
+        }
+
+        [Test]
+        public void LeaningSmokersTouchTheWallAndHoldTheirElbow()
+        {
+            foreach (var d in new[] { ReadyPeople.Find("@person:Nyx"), CharacterCatalog.BaseMale(), CharacterCatalog.BaseFemale() })
+            {
+                var m = CharacterBuilder.Build(d, 2); var pose = new BodyPose(); var fingers = CharacterBuilder.Fingers(d);
+                foreach (float t in new[] { 0f, 3.2f, 7.5f })
+                {
+                    PoseLibrary.Evaluate(Smoking.Leaning, t, 0, pose); var pos = new Vector3[Skeleton.Count]; var rot = new Quaternion[Skeleton.Count];
+                    for (int i = 0; i < pos.Length; i++)
+                    {
+                        int p = Skeleton.Parent[i]; var turn = MathX.Euler(pose.rot[i]);
+                        rot[i] = p < 0 ? turn : rot[p] * turn; pos[i] = p < 0 ? m.bindPos[0] + pose.hips * m.hipHeight : pos[p] + rot[p] * (MathX.Inverse(m.bindRot[p]) * (m.bindPos[i] - m.bindPos[p]));
+                    }
+                    Vector3 At(Bone b) => pos[(int)b] * m.scale;
+                    // The wall is 30 cm behind them. One foot is flat on it with the knee out in front, the other stands on the floor away from it.
+                    Assert.That(At(Bone.UpperArmR).z, Is.InRange(-0.27f, -0.12f), "Shoulders"); Assert.That(At(Bone.FootR).z, Is.InRange(-0.28f, -0.14f), "Raised foot"); Assert.That(At(Bone.FootR).y, Is.InRange(0.3f, 0.5f)); Assert.Greater(At(Bone.CalfR).z, 0.1f, "Knee");
+                    Assert.Less((rot[(int)Bone.FootR] * Vector3.down).z, -0.9f, "The sole is on the wall"); Assert.Greater(At(Bone.FootL).z, -0.05f); Assert.AreEqual(m.bindPos[(int)Bone.FootL].y * m.scale, At(Bone.FootL).y, 0.02f, "On the floor");
+                    float upper = (m.bindPos[(int)Bone.ForearmR] - m.bindPos[(int)Bone.UpperArmR]).magnitude, lower = (m.bindPos[(int)Bone.HandR] - m.bindPos[(int)Bone.ForearmR]).magnitude; var f = m.face; var head = rot[(int)Bone.Head];
+                    Smoking.Hand(Smoking.Leaning, t, pos[(int)Bone.UpperArmR], pos[(int)Bone.Head] + head * (new Vector3(0, f.mouthY, f.Z(0, f.mouthY)) * f.scale), head, (upper + lower) / 0.515f, fingers, out var wrist, out _, out var to); var right = ArmReach.Solve(pos[(int)Bone.UpperArmR], wrist, to, upper, lower);
+                    Smoking.Cradle(right.elbow, (upper + lower) / 0.515f, out wrist, out _, out to); var left = ArmReach.Solve(pos[(int)Bone.UpperArmL], wrist, to, upper, lower);
+                    Assert.Less((left.wrist - right.elbow).magnitude * m.scale, 0.15f, "The other hand is at the elbow"); Assert.Less(left.elbow.x, left.wrist.x, "Across the waist"); Assert.Greater(left.wrist.z, pos[(int)Bone.Hips].z + 0.12f, "In front of the body");
+                }
+            }
+        }
 
         [Test]
         public void SmokersBringTheCigaretteToTheirLips()
@@ -221,9 +269,9 @@ namespace StoryMaker.Tests
         }
 
         [Test]
-        public void OnlyRaindropsAreSeeThrough()
+        public void OnlyRaindropsAndSoftSpotsAreSeeThrough()
         {
-            foreach (var n in TextureGen.Names) { var px = TextureGen.Make(n).albedo; Assert.AreEqual(n == "Raindrops", System.Array.Exists(px, c => c.a < 250), n); }
+            foreach (var n in TextureGen.Names) { var px = TextureGen.Make(n).albedo; Assert.AreEqual(n == "Raindrops" || n == "Soft spot", System.Array.Exists(px, c => c.a < 250), n); }
             // Most of a tower is dark, with some windows lit.
             var t = TextureGen.Make("Window lights").albedo; float lit = t.Count(c => c.r > 110) / (float)t.Length;
             Assert.Greater(lit, 0.05f); Assert.Less(lit, 0.3f);

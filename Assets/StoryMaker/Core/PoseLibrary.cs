@@ -52,6 +52,7 @@ namespace StoryMaker
         static float Sin(float x) => Mathf.Sin(x);
         static float Pulse(float t, float period) => 0.5f - 0.5f * Mathf.Cos(2 * Mathf.PI * t / period);
         static Vector3 E(float x, float y = 0, float z = 0) => new Vector3(x, y, z);
+        static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
 
         /// <param name="phase">For walking and running: distance-driven step cycle, in radians.</param>
         public static void Evaluate(string anim, float t, float phase, BodyPose p)
@@ -213,8 +214,9 @@ namespace StoryMaker
                 case Smoking.Standing: case Smoking.Leaning:
                 {
                     float up = Smoking.Lift(t), draw = Smoking.Draw(t), blow = Smoking.Breathe(t);
-                    if (anim == Smoking.Leaning) { p[Bone.Hips] = E(-9); p.Leg(-1, 6, 4, 0); p.Leg(1, 34, 52, 0, 10); p.Arm(-1, 14, 2, 88, -78); p.Arm(1, 18 + 22 * up, 4, 118, -20 - 14 * up); }
-                    else { p[Bone.Hips] = E(0, 0, 3); p.hips = E(0.02f, -0.006f); p.Leg(-1, -2, 3, 4); p.Leg(1, 12, 16, 7, 2); p[Bone.Spine] = E(0, 0, -3); p.Arm(-1, 14, 2, 88, -78); p.Arm(1, 12 + 28 * up, 8, 24 + 96 * up, -10 - 24 * up); }
+                    // Hips and shoulders against the wall, one foot well out in front of it and the other flat on it.
+                    if (anim == Smoking.Leaning) { p[Bone.Hips] = E(-5); p.hips = V(0, -0.0055f, -0.165f); p.Leg(-1, 9, 5, 2); p.Leg(1, 41, 108, 3, 24); p.Arm(-1, 14, 2, 88, -78); p.Arm(1, 18 + 22 * up, 4, 118, -20 - 14 * up); }
+                    else { p[Bone.Hips] = E(0, 0, 3); p.hips = E(0.02f, -0.006f); p.Leg(-1, -2, 3, 4); p.Leg(1, 12, 16, 7, 2); p[Bone.Spine] = E(0, 0, -3); p.Arm(-1, 3, 7, 18, 8); p.Arm(1, 12 + 28 * up, 8, 24 + 96 * up, -10 - 24 * up); }
                     p[Bone.Chest] = E(-1 - 3 * draw + 2 * blow, -4 * up); p[Bone.Head] = E((anim == Smoking.Leaning ? 8 : 1) + 4 * up - 11 * blow, 10 - 6 * up + 3 * Sin(t * 0.37f) * (1 - up));
                     break;
                 }

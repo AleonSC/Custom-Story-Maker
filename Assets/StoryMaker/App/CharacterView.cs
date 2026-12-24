@@ -24,12 +24,13 @@ namespace StoryMaker
             public int users;
             // The hands closed around something: 1 = right, 2 = left, 3 = both. Made when first needed.
             readonly Task<SkinPart>[] closing = new Task<SkinPart>[4];
-            readonly Mesh[] closed = new Mesh[4];
+            readonly Mesh[] closed = new Mesh[5];
 
+            /// <param name="which">1 = the right one closed, 2 = the left one, 3 = both, 4 = a cigarette in the right one.</param>
             public Mesh Hands(int which, CharacterDef def)
             {
                 if (closed[which] != null) return closed[which];
-                if (closing[which] == null) { var copy = StoryJson.Clone(def); closing[which] = Task.Run(() => CharacterBuilder.Grip(copy, (which & 1) != 0, (which & 2) != 0)); }
+                if (closing[which] == null) { var copy = StoryJson.Clone(def); closing[which] = Task.Run(() => which == Pinched ? CharacterBuilder.Smoker(copy) : CharacterBuilder.Grip(copy, (which & 1) != 0, (which & 2) != 0)); }
                 if (!closing[which].IsCompleted || closing[which].IsFaulted) return null;
                 closed[which] = Looks.ToMesh(closing[which].Result.mesh, "Hands"); closed[which].bindposes = parts[0].bindposes;
                 return closed[which];
@@ -192,6 +193,9 @@ namespace StoryMaker
             foreach (var r in renderers) if (r != null) r.shadowCastingMode = on && r != hands ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
             ShowHands();
         }
+
+        /// <summary>Takes them off the screen altogether, like someone inside a car.</summary>
+        public void Hide(bool on) => scaler.gameObject.SetActive(!on);
 
         void Recolor()
         {
@@ -428,6 +432,7 @@ namespace StoryMaker
             int want = 0;
             if (held != null) want = 1 | (heldKind.hold != Hold.Blade && heldKind.hold != Hold.Staff && heldKind.hold != Hold.Thrown && (lift > 0.2f || Holding.IsLong(heldKind) || viewed) && !(viewed && heldKind.hold == Hold.Bow) ? 2 : 0);
             else if (fists && ready) want = 3;
+            else if (Smokes) want = Pinched;
             var m = want == 0 ? openHands : shown.Hands(want, def);
             handsShown = m == null ? -1 : want;
             if (m == null) m = openHands;
@@ -536,14 +541,15 @@ namespace StoryMaker
 
         // ---- Smoking ----
 
+        const int Pinched = 4;
+        bool Smokes => held == null && !bodyless && !down && (Smoking.Is(anim) || Smoking.Is(playing));
         Transform cigarette; readonly List<(Renderer r, SurfaceDef look)> cigaretteParts = new List<(Renderer, SurfaceDef)>();
         Vector3 fingers; float drawing, ember;
 
         /// <summary>A cigarette in the hand of whoever smokes, and that hand to the lips every now and then.</summary>
         void Smoke(float dt)
         {
-            bool has = held == null && !bodyless && !down && (Smoking.Is(anim) || Smoking.Is(playing));
-            if (!has) { if (cigarette != null) PutOut(); return; }
+            if (!Smokes) { if (cigarette != null) PutOut(); return; }
             float k = shown.model.scale;
             if (cigarette == null)
             {
@@ -558,8 +564,15 @@ namespace StoryMaker
             {
                 var f = shown.model.face; var facing = Quaternion.Inverse(scaler.rotation) * HeadBone.rotation;
                 var lips = scaler.InverseTransformPoint(HeadBone.TransformPoint(new Vector3(0, f.mouthY, f.Z(0, f.mouthY) - 0.004f) * f.scale));
-                Smoking.Hand(act, time, Shoulder(StoryMaker.Bone.UpperArmR), lips, facing, (upperArm + foreArm) / 0.515f, fingers, out var wrist, out var hand, out var elbow);
-                Arm(StoryMaker.Bone.UpperArmR, ArmReach.Solve(Shoulder(StoryMaker.Bone.UpperArmR), wrist, elbow, upperArm, foreArm), hand, drawing);
+                float reach = (upperArm + foreArm) / 0.515f; Vector3 right = Shoulder(StoryMaker.Bone.UpperArmR), left = Shoulder(StoryMaker.Bone.UpperArmL);
+                Smoking.Hand(act, time, right, lips, facing, reach, fingers, out var wrist, out var hand, out var elbow);
+                var bend = ArmReach.Solve(right, wrist, elbow, upperArm, foreArm);
+                Arm(StoryMaker.Bone.UpperArmR, bend, hand, drawing);
+                if (act == Smoking.Leaning)
+                {
+                    Smoking.Cradle(bend.elbow, reach, out wrist, out hand, out elbow);
+                    Arm(StoryMaker.Bone.UpperArmL, ArmReach.Solve(left, wrist, elbow, upperArm, foreArm), hand, drawing);
+                }
                 if (own && dt > 0f && Smoking.Blows(time - dt, time)) Effects.Burst(HeadBone, scaler.TransformPoint(lips + facing * new Vector3(0, 0, 0.012f)), "Breath", 1f, new Color(1f, 1f, 1f, alpha), Smoking.BlowsFor, HeadBone.rotation * new Vector3(-0.15f, 0.06f, 1f));
             }
             float want = own ? Mathf.Round(Smoking.Draw(time) * 8f) / 8f : 0f;

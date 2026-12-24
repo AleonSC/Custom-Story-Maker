@@ -69,6 +69,9 @@ namespace StoryMaker
 
         public void Halt() { route.Clear(); if (view.gait != "Fall") view.gait = null; }
 
+        /// <summary>Drops whatever they were on their way to.</summary>
+        public void Settle() { Halt(); turnTo = null; }
+
         public void TurnTo(Vector3 at)
         {
             if (down) return;

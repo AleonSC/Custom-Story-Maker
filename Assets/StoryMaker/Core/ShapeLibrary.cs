@@ -12,6 +12,8 @@ namespace StoryMaker
         public float smoothing;
         MeshData mesh;
         public MeshData Mesh => mesh ?? (mesh = smoothing > 0 ? build().Smooth(smoothing) : build());
+        /// <summary>The shape with a pattern laid out over it for its real size.</summary>
+        public MeshData Fitted(Vector3 size, string pattern, float tiling) => pattern == "Soft spot" ? Mesh.OnceMapped(size) : Mesh.BoxMapped(size, tiling, pattern == "Window lights" && size.y > 1f);
     }
 
     /// <summary>Every building block. Shapes are 1x1x1 around the origin and get stretched by the object's scale.</summary>
@@ -94,6 +96,11 @@ namespace StoryMaker
             Add("Building", "Front steps", V(2, 0.6f, 1), 1, () => Extrude(Turn, StairProfile(3)));
             Add("Building", "Curved roof", V(5, 2, 5), 35, () => Extrude(null, Join(ArcXY(0, -H, H, 1, 0, 180, 20), ArcXY(0, -H, 0.46f, 0.9f, 180, 0, 20))));
             Add("Building", "Onion dome", V(2, 2.4f, 2), 60, () => Lathe(Join(new[] { P(0, -H) }, Curve(false, P(0.32f, -H), P(0.45f, -0.38f), P(H, -0.22f), P(0.47f, -0.05f), P(0.35f, 0.1f), P(0.19f, 0.22f), P(0.08f, 0.33f), P(0.03f, 0.43f), P(0, H))), 28));
+            Add("Building", "Flat roof", V(8, 1, 6), 1, FlatRoof);
+            Add("Building", "Building trim", V(8, 12, 6), 1, BuildingTrim);
+            Add("Building", "Rooftop units", V(7, 3, 5), 30, RooftopUnits);
+            Add("Building", "Shop front frame", V(12, 3.6f, 0.4f), 1, ShopFrontFrame);
+            Add("Building", "Stepped tower", V(12, 30, 12), 1, () => Lathe(Around(P(0, -H), P(H, -H), P(H, 0.12f), P(0.485f, 0.12f), P(0.485f, 0.112f), P(0.4f, 0.112f), P(0.4f, 0.34f), P(0.385f, 0.34f), P(0.385f, 0.332f), P(0.27f, 0.332f), P(0.27f, 0.45f), P(0.255f, 0.45f), P(0.255f, 0.442f), P(0.02f, 0.442f), P(0.012f, H), P(0, H)), 4, 45));
             Add("Building", "Fluted pillar", V(0.7f, 3, 0.7f), 30, FlutedPillar);
 
             // ---- Prisms ----
@@ -226,12 +233,12 @@ namespace StoryMaker
             return m.Outward();
         }
 
-        static MeshData LatheRing(Vector2[] loop, int segments)
+        static MeshData LatheRing(Vector2[] loop, int segments, float startAngle = 0)
         {
             var closed = new Vector2[loop.Length + 1];
             loop.CopyTo(closed, 0);
             closed[loop.Length] = loop[0];
-            return Lathe(closed, segments);
+            return Lathe(closed, segments, startAngle);
         }
 
         static MeshData Torus(float radius, float tube, int segments, int sides)
@@ -541,6 +548,49 @@ namespace StoryMaker
             var left = Join(new[] { P(-H, -H), P(0, -H) }, ArcXY(0, 0.05f, 0.17f, 0.2267f, 270, 90, 20), new[] { P(0, H), P(-H, H) });
             var right = Array.ConvertAll(left, p => P(-p.x, p.y));
             return Extrude(null, left).Append(Extrude(null, right), Vector3.zero);
+        }
+
+        /// <summary>Distances to the sides of a square, for a lathe that goes round in four steps.</summary>
+        static Vector2[] Around(params Vector2[] p) { for (int i = 0; i < p.Length; i++) p[i].x *= 1.41421f; return p; }
+
+        /// <summary>A deck with a low wall round it, and a coping on the wall.</summary>
+        static MeshData FlatRoof() => Lathe(Around(P(0, -H), P(0.488f, -H), P(0.488f, 0.32f), P(H, 0.32f), P(H, H), P(0.462f, H), P(0.462f, 0.32f), P(0.472f, 0.32f), P(0.472f, -0.3f), P(0, -0.3f)), 4, 45);
+
+        /// <summary>What goes round a plain block to make a building of it: corners, ledges, ribs up the front and back, and a roof with a low wall.</summary>
+        static MeshData BuildingTrim()
+        {
+            var m = Lathe(Around(P(0, 0.44f), P(0.486f, 0.44f), P(0.486f, 0.472f), P(H, 0.472f), P(H, H), P(0.468f, H), P(0.468f, 0.458f), P(0, 0.458f)), 4, 45);
+            for (int i = 0; i < 5; i++) { float y = -0.494f + i * 0.187f, t = i == 0 ? 0.006f : 0.0045f; m.Append(LatheRing(Around(P(0.462f, y - t), P(H, y - t), P(H, y + t), P(0.462f, y + t)), 4, 45), Vector3.zero); }
+            foreach (var x in new[] { -1, 1 }) foreach (var z in new[] { -1, 1 })
+            {
+                m.Box(V(x < 0 ? -0.4965f : 0.466f, -0.497f, z < 0 ? -0.4965f : 0.466f), V(x < 0 ? -0.466f : 0.4965f, 0.441f, z < 0 ? -0.466f : 0.4965f));
+                m.Box(V(0.163f * x - 0.007f, -0.4975f, z < 0 ? -0.4955f : 0.467f), V(0.163f * x + 0.007f, 0.4415f, z < 0 ? -0.467f : 0.4955f));
+            }
+            return m;
+        }
+
+        /// <summary>The way out onto a roof, cooling units, ducts, vents and a water tank.</summary>
+        static MeshData RooftopUnits()
+        {
+            var m = new MeshData().Box(V(-0.45f, -H, -0.34f), V(-0.2f, 0.22f, 0.08f)).Box(V(-0.47f, 0.22f, -0.37f), V(-0.18f, 0.29f, 0.11f)).Box(V(-0.199f, -0.49f, -0.24f), V(-0.192f, 0.1f, -0.08f));
+            for (int i = 0; i < 3; i++)
+            {
+                float x = -0.06f + i * 0.17f; m.Box(V(x, -0.44f, -0.4f), V(x + 0.13f, -0.06f, -0.16f)).Box(V(x + 0.01f, -H, -0.38f), V(x + 0.12f, -0.44f, -0.18f));
+                m.Append(Lathe(new[] { P(0, -0.02f), P(0.05f, -0.02f), P(0.05f, 0.02f), P(0, 0.02f) }, 12), V(x + 0.065f, -0.035f, -0.28f));
+            }
+            m.Box(V(-0.12f, -0.36f, 0.12f), V(0.12f, -0.2f, 0.2f)).Box(V(-0.115f, -H, 0.125f), V(-0.055f, -0.36f, 0.195f)).Box(V(0.055f, -H, 0.125f), V(0.115f, -0.36f, 0.195f));
+            foreach (var (x, z) in new[] { (-0.4f, 0.32f), (-0.28f, 0.4f), (-0.14f, 0.36f) }) m.Append(Lathe(new[] { P(0, -0.12f), P(0.016f, -0.12f), P(0.016f, 0.08f), P(0.03f, 0.08f), P(0.03f, 0.12f), P(0, 0.12f) }, 10), V(x, -0.38f, z));
+            foreach (var x in new[] { 0.24f, 0.4f }) foreach (var z in new[] { 0.2f, 0.4f }) m.Box(V(x - 0.008f, -H, z - 0.01f), V(x + 0.008f, -0.1f, z + 0.01f));
+            m.Append(Lathe(new[] { P(0, -0.26f), P(0.13f, -0.26f), P(0.13f, 0.2f), P(0.137f, 0.2f), P(0.02f, 0.34f), P(0, 0.34f) }, 20), V(0.32f, 0.16f, 0.3f));
+            return m;
+        }
+
+        /// <summary>Five bays between pillars, below a deep beam and above a plinth.</summary>
+        static MeshData ShopFrontFrame()
+        {
+            var m = new MeshData().Box(V(-H, 0.33f, -H), V(H, H, H)).Box(V(-H, -H, -0.4f), V(H, -0.44f, 0.4f)).Box(V(-0.495f, 0.26f, -0.3f), V(0.495f, 0.33f, 0.3f));
+            for (int i = 0; i < 6; i++) { float x = -0.488f + i * 0.1952f, w = i % 5 == 0 ? 0.0115f : 0.008f; m.Box(V(x - w, -0.44f, -0.44f), V(x + w, 0.26f, 0.44f)); }
+            return m;
         }
 
         static MeshData Railing()

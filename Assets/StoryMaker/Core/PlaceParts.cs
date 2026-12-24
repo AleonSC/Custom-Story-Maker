@@ -247,11 +247,11 @@ namespace StoryMaker
             });
 
             // ---- Vehicles ----
-            Piece("Vehicles", "Car", b => Saloon(b, "#B8433A"));
-            Piece("Vehicles", "Taxi", b => { Saloon(b, "#F2B93B"); b.S("Rounded cube", V(0, 1.6f, -0.2f), V(0.56f, 0.2f, 0.22f), White).Glow(1); b.Words("TAXI", V(0, 1.6f, -0.08f), 0.16f, "#1C1C1E"); foreach (var s in Both) b.S("Cube", V(0.9f * s, 0.62f, 0), V(0.02f, 0.12f, 3), "#1C1C1E", "Checker").Ghost(); });
+            Piece("Vehicles", "Car", b => { Saloon(b, "#B8433A"); b.Drivable(16); });
+            Piece("Vehicles", "Taxi", b => { Saloon(b, "#F2B93B"); b.Drivable(16); b.S("Rounded cube", V(0, 1.6f, -0.2f), V(0.56f, 0.2f, 0.22f), White).Glow(1); b.Words("TAXI", V(0, 1.6f, -0.08f), 0.16f, "#1C1C1E"); foreach (var s in Both) b.S("Cube", V(0.9f * s, 0.62f, 0), V(0.02f, 0.12f, 3), "#1C1C1E", "Checker").Ghost(); });
             Piece("Vehicles", "Police car", b =>
             {
-                Saloon(b, "#EDEDE8"); foreach (var s in Both) { b.S("Cube", V(0.9f * s, 0.62f, 0), V(0.02f, 0.2f, 3), "#2F4F8C").Ghost(); b.Words("POLICE", V(0.92f * s, 0.63f, 0), 0.2f, "#FFFFFF").rot = V(0, 90 * s, 0); b.S("Rounded cube", V(0.3f * s, 1.58f, -0.2f), V(0.56f, 0.14f, 0.26f), s < 0 ? "#E03A30" : "#3F7FE0").Glow(1.6f).Named(s < 0 ? "Red light" : "Blue light"); }
+                Saloon(b, "#EDEDE8"); b.Drivable(20); foreach (var s in Both) { b.S("Cube", V(0.9f * s, 0.62f, 0), V(0.02f, 0.2f, 3), "#2F4F8C").Ghost(); b.Words("POLICE", V(0.92f * s, 0.63f, 0), 0.2f, "#FFFFFF").rot = V(0, 90 * s, 0); b.S("Rounded cube", V(0.3f * s, 1.58f, -0.2f), V(0.56f, 0.14f, 0.26f), s < 0 ? "#E03A30" : "#3F7FE0").Glow(1.6f).Named(s < 0 ? "Red light" : "Blue light"); }
             });
             Piece("Vehicles", "Bus", b =>
             {

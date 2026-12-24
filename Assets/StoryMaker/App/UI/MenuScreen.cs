@@ -40,6 +40,7 @@ namespace StoryMaker.UI
                 Ui.Text("Story Maker", "logo"), Ui.Text("Build a place. Add people. Decide what happens.", "logo-sub wrap"),
                 Ui.Btn("New story", "plus", () => host.Create("blank"), "primary large"),
                 Ui.Btn("Start from the sample", "copy", () => host.Create("sample"), "large"),
+                Ui.Btn("Start from \"Smoke Break\"", "wheel", () => host.Create("drive"), "large"),
                 Ui.Btn("Open a story code", "share", () => Popups.Ask("Open a story code", "Paste a code someone shared with you.", "", "Open", host.Import, true), "large"),
                 Ui.Gap(),
                 Ui.Btn("Stories folder", "folder", host.OpenFolder, "ghost"), Ui.Btn("Quit", "exit", host.Quit, "ghost"));

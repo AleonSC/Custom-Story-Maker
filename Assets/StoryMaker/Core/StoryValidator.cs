@@ -112,6 +112,7 @@ namespace StoryMaker
             }
             if (a.type == "camera_move" && scene.Find(a.Str("camera"))?.camera is CameraDef cam && cam.move == null) add(IssueLevel.Warning, "\"Camera move\" uses a camera with nothing recorded yet.");
             if (a.type == "path" && a.Str("mode") != PropMoves.Stop && scene.Find(a.Str("what")) is SceneObject prop && prop.Path(a.Str("path")) == null) add(IssueLevel.Warning, "\"Recorded move\" has nothing recorded for " + prop.name + " yet.");
+            if (a.type == "drive" && a.Str("do") == "Get in" && scene.Find(a.Str("what")) is SceneObject car && car.drive == null) add(IssueLevel.Warning, "\"Get in or out of a car\": " + car.name + " isn't set to be driven by the player.");
             if (a.type == "cutscene" && (a.then == null || a.then.Count == 0)) add(IssueLevel.Warning, "\"Cutscene\" has no steps.");
             if (def.hasConditions) CheckConditions(a.conditions, story, scene, m => add(IssueLevel.Error, m));
             if (def.hasBranches && (a.choices == null || a.choices.Count == 0)) add(IssueLevel.Warning, "\"Random\" has no branches.");
@@ -142,6 +143,7 @@ namespace StoryMaker
                     else if (c.target != ActionCatalog.Player && scene.Find(c.target)?.actor == null) add("a \"defeated\" condition has no character set.");
                 }
                 if (c.kind == CondKind.Holding && !Armed(story, c.target)) add("a condition asks for a weapon that no longer exists.");
+                if (c.kind == CondKind.Driving && !string.IsNullOrEmpty(c.target) && scene.Find(c.target)?.drive == null) add("a \"driving\" condition asks for something that can't be driven.");
                 if (c.kind == CondKind.ObjectVisible && scene.Find(c.target) == null) add("a condition has no object set.");
             }
         }

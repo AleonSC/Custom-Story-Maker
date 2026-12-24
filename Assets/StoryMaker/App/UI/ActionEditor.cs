@@ -298,7 +298,7 @@ namespace StoryMaker.UI
     /// <summary>Rows like "trust  >=  2".</summary>
     public static class ConditionEditor
     {
-        static readonly Opt[] Kinds = { new Opt("Variable", "Variable"), new Opt("HasItem", "Has item"), new Opt("TriggerFired", "Trigger has run"), new Opt("ObjectVisible", "Is visible"), new Opt("ObjectiveDone", "Objective done"), new Opt("Chance", "Chance"), new Opt("Health", "Health"), new Opt("Defeated", "Is defeated"), new Opt("Holding", "Player holds") };
+        static readonly Opt[] Kinds = { new Opt("Variable", "Variable"), new Opt("HasItem", "Has item"), new Opt("TriggerFired", "Trigger has run"), new Opt("ObjectVisible", "Is visible"), new Opt("ObjectiveDone", "Objective done"), new Opt("Chance", "Chance"), new Opt("Health", "Health"), new Opt("Defeated", "Is defeated"), new Opt("Holding", "Player holds"), new Opt("Driving", "Player drives") };
         static readonly string[] Ops = { "is", "is not", "more than", "at least", "less than", "at most" };
 
         public static void Fill(VisualElement box, List<Condition> list, Func<bool> any, Action<bool> setAny, EditorModel model, IEditorHost host, string triggerId)
@@ -344,6 +344,7 @@ namespace StoryMaker.UI
                     }
                     case CondKind.Defeated: row.Add(Ui.Box("row", ArgFields.PersonPicker(model, host, c.target, true, triggerId, v => { c.target = v; Touch(); }), YesNo("is defeated", "isn't defeated"))); break;
                     case CondKind.Holding: row.Add(Ui.Box("row", ArgFields.WeaponPicker(model, host, c.target, "Any weapon", v => { c.target = v; Touch(); }), YesNo("in hand", "not in hand"))); break;
+                    case CondKind.Driving: row.Add(Ui.Box("row", Ui.Dropdown(c.target, ArgFields.Objects(model, o => o.drive != null, new List<Opt> { new Opt("", "Anything") }), v => { c.target = v; Touch(); }), YesNo("is driving", "isn't driving"))); break;
                     case CondKind.Chance: row.Add(Ui.SliderRow("Percent", Val.Num(c.value), 0, 100, v => { c.value = Val.Str(v); Touch(); })); break;
                 }
                 box.Add(row);
@@ -446,7 +447,7 @@ namespace StoryMaker.UI
         static void Picked(EditorModel model, string triggerId, string label, Action apply) { model.Select(triggerId); model.Edit("pick " + label, apply, Change.Structure); }
 
         static readonly ObjKind[] Order = { ObjKind.Character, ObjKind.Group, ObjKind.Shape, ObjKind.Marker, ObjKind.Trigger, ObjKind.Camera, ObjKind.Light, ObjKind.Effect, ObjKind.Text, ObjKind.Sound };
-        static List<Opt> Objects(EditorModel model, Func<SceneObject, bool> ok, List<Opt> first)
+        public static List<Opt> Objects(EditorModel model, Func<SceneObject, bool> ok, List<Opt> first)
         {
             var l = first ?? new List<Opt>();
             foreach (var inside in new[] { false, true })

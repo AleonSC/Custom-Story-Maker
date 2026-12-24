@@ -108,8 +108,20 @@ namespace StoryMaker.UI
                 s.Add(Ui.ToggleRow("Player start", o.marker.playerStart, v => { o.marker.playerStart = v; Touch("start"); }, "The player begins at the first start marker."));
                 s.Add(Ui.ColorRow("Colour", o.marker.color, c => { o.marker.color = c; Touch("mcolor"); }));
             }
+            if (o.kind == ObjKind.Group || o.kind == ObjKind.Shape) Drive(o, body);
             if (PropMoves.CanRecord(o)) Moves(o, body);
             Place(o, body);
+        }
+
+        /// <summary>Whether the player can get in and drive it themselves.</summary>
+        void Drive(SceneObject o, VisualElement body)
+        {
+            body.Add(Ui.Section("Driving", "wheel", out var s, o.drive == null));
+            s.Add(Ui.ToggleRow("Player can drive it", o.drive != null, v => model.Edit("drive", () => o.drive = v ? new DriveDef() : null, Change.Structure), "They press E next to it to get in, and E to get out. It drives towards its blue arrow."));
+            if (o.drive == null) return;
+            s.Add(Ui.SliderRow("Top speed (km/h)", o.drive.speed * 3.6f, 10, 200, v => { o.drive.speed = v / 3.6f; Touch("drivespeed"); }, 60));
+            s.Add(Ui.Field("Motor", ArgFields.SoundPicker(host, o.drive.sound, true, v => { o.drive.sound = v; Touch("drivesound"); })));
+            s.Add(Ui.Text("Steps can start it with \"Get in or out of a car\", and triggers can ask whether the player is driving.", "dim wrap"));
         }
 
         void Place(SceneObject o, VisualElement body)

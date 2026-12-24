@@ -19,6 +19,8 @@ namespace StoryMaker
         /// <summary>Not called when the story moves on to another scene halfway, so the last picture stays up while it fades.</summary>
         void CutsceneEnds(StoryAction cutscene);
         bool IsVisible(string objectId);
+        /// <summary>Whether the player is at the wheel of this, or of anything when it is empty.</summary>
+        bool IsDriving(string objectId);
         void Notify(string message);
         void ObjectivesChanged();
         void ItemsChanged();
@@ -680,6 +682,7 @@ namespace StoryMaker
                 case CondKind.HasItem: return (Count(c.target) > 0) == want;
                 case CondKind.TriggerFired: return everRun.Contains(c.target) == want;
                 case CondKind.ObjectVisible: return host.IsVisible(c.target) == want;
+                case CondKind.Driving: return host.IsDriving(c.target) == want;
                 case CondKind.ObjectiveDone: return objectives.Exists(o => o.done && o.text == c.target) == want;
                 case CondKind.Chance: return rng.NextDouble() * 100.0 < Val.Num(c.value);
                 case CondKind.Health: { var v = Life(c.target); return v != null && Compare(v.health, c.op, Val.Num(Fill(c.value))); }

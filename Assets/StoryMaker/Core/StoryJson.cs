@@ -96,6 +96,7 @@ namespace StoryMaker
                     foreach (var p in o.paths) { if (string.IsNullOrEmpty(p.id)) p.id = Ids.New(); if (string.IsNullOrEmpty(p.name)) p.name = "Move"; p.alone = p.alone ?? ""; }
                     if (o.paths.Count == 0 || !PropMoves.CanRecord(o)) o.paths = null;
                 }
+                if (o.drive != null) { if (o.kind != ObjKind.Group && o.kind != ObjKind.Shape) o.drive = null; else { o.drive.speed = Mathf.Clamp(o.drive.speed, 1f, 60f); o.drive.sound = o.drive.sound ?? ""; } }
                 switch (o.kind)
                 {
                     case ObjKind.Shape: o.shape = o.shape ?? new ShapeDef(); o.shape.surface = o.shape.surface ?? new SurfaceDef(); break;

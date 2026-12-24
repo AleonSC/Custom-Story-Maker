@@ -179,6 +179,8 @@ namespace StoryMaker
             // ---- Player ----
             l.Add(D("Player", "teleport", "Teleport", "Teleport {who} to {to}", "Moves the player or any character instantly.",
                 A(ArgKind.Actor, "who", "Who", Player), A(ArgKind.Place, "to", "To")));
+            l.Add(D("Player", "drive", "Get in or out of a car", "Player: {do} {what}", "Happens at once. The player can also do it themselves with E, next to anything that is set to be driven.",
+                Opt("do", "Do", "Get in", "Get out"), A(ArgKind.Object, "what", "Car").When("do", "Get in")));
             l.Add(D("Player", "controls", "Lock controls", "Controls: {state}", "",
                 Opt("state", "Player controls", "Locked", "Unlocked")));
             l.Add(D("Player", "view", "Change view", "View: {view}", "", Opt("view", "View", "Third person", "First person")));
@@ -261,7 +263,7 @@ namespace StoryMaker
                 if (key == "n") sb.Append((a.choices?.Count ?? a.then?.Count) ?? 0);
                 else if (key == "conditions") sb.Append(Describe(a.conditions, a.any, story, scene));
                 else if (def.Arg(key)?.kind == ArgKind.Recording) sb.Append(scene?.Find(a.Str("what"))?.Path(a.Str(key))?.name ?? "recorded move");
-                else sb.Append(Pretty(def.Arg(key), a.Str(key), story, scene));
+                else if (def.Arg(key)?.Visible(a) != false) sb.Append(Pretty(def.Arg(key), a.Str(key), story, scene));
             }
             var text = sb.ToString().Replace('\n', ' ');
             if (def.hasChoices && a.choices != null && a.choices.Count > 0) text += "  [" + a.choices.Count + (a.choices.Count == 1 ? " choice]" : " choices]");
@@ -315,6 +317,7 @@ namespace StoryMaker
                 case CondKind.HasItem: return (Val.Bool(c.value) ? "has " : "doesn't have ") + (story?.Item(c.target)?.name ?? "(item?)");
                 case CondKind.TriggerFired: return ObjectName(c.target, scene) + (Val.Bool(c.value) ? " has run" : " hasn't run");
                 case CondKind.ObjectVisible: return ObjectName(c.target, scene) + (Val.Bool(c.value) ? " is visible" : " is hidden");
+                case CondKind.Driving: return (Val.Bool(c.value) ? "driving" : "not driving") + (string.IsNullOrEmpty(c.target) ? "" : " " + ObjectName(c.target, scene));
                 case CondKind.ObjectiveDone: return "\"" + c.target + "\" " + (Val.Bool(c.value) ? "done" : "not done");
                 case CondKind.Chance: return c.value + "% chance";
                 case CondKind.Health: return ObjectName(c.target, scene) + " health " + OpText[(int)c.op] + " " + c.value;

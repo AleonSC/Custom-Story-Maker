@@ -13,7 +13,7 @@ namespace StoryMaker
             "Chime", "Success", "Fail", "Pop", "Click", "Door open", "Door close", "Knock", "Footstep", "Thud", "Explosion", "Whoosh", "Magic", "Alarm", "Bell", "Heartbeat", "Scare", "Laser", "Coin", "Glass break", "Thunder", "Phone ring",
             "Gunshot", "Big gunshot", "Arrow", "Rocket", "Reload", "Empty", "Punch", "Slash", "Hurt"
         };
-        public static readonly string[] Ambience = { "Birds", "Wind", "Rain", "Ocean", "Crickets", "Fireplace", "Room hum", "City", "Spaceship", "Deep space" };
+        public static readonly string[] Ambience = { "Birds", "Wind", "Rain", "Ocean", "Crickets", "Fireplace", "Room hum", "City", "Spaceship", "Deep space", "Engine" };
         public static readonly string[] Music = { "Calm", "Happy", "Sad", "Tense", "Mystery", "Adventure", "Lullaby", "Battle" };
 
         const float Tau = 2 * Mathf.PI;
@@ -157,6 +157,11 @@ namespace StoryMaker
                     foreach (var (f, v, s) in new[] { (55f, 0.12f, 0.6f), (82.5f, 0.07f, 0.83f), (110.3f, 0.05f, 0.47f), (164.8f, 0.025f, 1.1f), (220.6f, 0.012f, 0.71f) })
                         for (int i = 0; i < d.Length; i++) { float t = i / (float)Rate; d[i] += v * Mathf.Sin(Tau * f * t) * (0.6f + 0.4f * Mathf.Sin(t * s + f)); }
                     Noise(130, t => 1.2f + 0.6f * Mathf.Sin(t * 0.6f));
+                    break;
+                case "Engine":
+                    // Idling, with the uneven beat of a motor. Played faster it sounds like more speed.
+                    for (int i = 0; i < d.Length; i++) { float t = i / (float)Rate, beat = 1f + 0.12f * Mathf.Sin(Tau * 14 * t); d[i] = beat * Clip(0.16f * Mathf.Sin(Tau * 56 * t) + 0.12f * Mathf.Sin(Tau * 112 * t + 0.6f) + 0.07f * Mathf.Sin(Tau * 168 * t) + 0.05f * Mathf.Sin(Tau * 280 * t + 1f)); }
+                    Noise(700, t => 0.25f);
                     break;
                 case "City":
                     Noise(240, t => 3f + 0.8f * Mathf.Sin(t * 0.7f));

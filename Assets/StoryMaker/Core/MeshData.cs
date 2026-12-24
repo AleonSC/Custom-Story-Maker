@@ -57,6 +57,9 @@ namespace StoryMaker
         /// <summary>Makes a closed mesh face outwards. Unity treats clockwise triangles as front faces, which gives a positive volume here.</summary>
         public MeshData Outward() => SignedVolume() < 0 ? Flip() : this;
 
+        /// <summary>Unity calls anything shorter than 0.00001 zero, but the faces of an eye are smaller than that and need a normal too.</summary>
+        static Vector3 Unit(Vector3 v) { float m = v.magnitude; return m > 0f ? v / m : v; }
+
         /// <summary>Welds vertices and smooths normals wherever faces meet at less than <paramref name="angle"/> degrees.</summary>
         public MeshData Smooth(float angle)
         {
@@ -81,14 +84,14 @@ namespace StoryMaker
             for (int f = 0; f < triCount; f++)
             {
                 if (faceN[f].sqrMagnitude < 1e-16f) continue;
-                var fn = faceN[f].normalized;
+                var fn = Unit(faceN[f]);
                 for (int k = 0; k < 3; k++)
                 {
                     var p = v[t[f * 3 + k]];
                     var key = Key(p);
                     var sum = Vector3.zero;
-                    foreach (var g in faces[key]) if (Vector3.Dot(faceN[g].normalized, fn) >= cos) sum += faceN[g];
-                    sum = sum.normalized;
+                    foreach (var g in faces[key]) if (Vector3.Dot(Unit(faceN[g]), fn) >= cos) sum += faceN[g];
+                    sum = Unit(sum);
                     var nk = (key.Item1, key.Item2, key.Item3, (int)Math.Round(sum.x * 200), (int)Math.Round(sum.y * 200), (int)Math.Round(sum.z * 200));
                     if (!seen.TryGetValue(nk, out var idx)) { idx = nv.Count; seen[nk] = idx; nv.Add(p); nn.Add(sum); }
                     nt.Add(idx);
@@ -100,7 +103,8 @@ namespace StoryMaker
         }
 
         /// <summary>Copy with world-scale box-projected UVs, so textures keep their size however the shape is stretched.</summary>
-        public MeshData BoxMapped(Vector3 scale, float tiling)
+        /// <param name="bareTop">Flat tops get one plain spot of the texture: the roof of a building has no windows in it.</param>
+        public MeshData BoxMapped(Vector3 scale, float tiling, bool bareTop = false)
         {
             var o = new MeshData();
             var map = new Dictionary<(int, int), int>();
@@ -119,10 +123,22 @@ namespace StoryMaker
                         idx = o.v.Count; map[key] = idx;
                         var p = Mul(v[t[i + k]], scale);
                         o.v.Add(v[t[i + k]]); o.n.Add(n[t[i + k]]);
-                        o.uv.Add((axis == 0 ? new Vector2(p.z, p.y) : axis == 1 ? new Vector2(p.x, p.z) : new Vector2(p.x, p.y)) * inv);
+                        o.uv.Add(bareTop && axis == 1 ? Vector2.zero : (axis == 0 ? new Vector2(p.z, p.y) : axis == 1 ? new Vector2(p.x, p.z) : new Vector2(p.x, p.y)) * inv);
                     }
                     o.t.Add(idx);
                 }
+            }
+            return o;
+        }
+
+        /// <summary>Copy with the texture laid over its broad sides once, from edge to edge, with its corner in their middle. The narrow sides get the texture's middle.</summary>
+        public MeshData OnceMapped(Vector3 scale)
+        {
+            var o = BoxMapped(Vector3.one, 1f); var area = new Vector3(scale.y * scale.z, scale.x * scale.z, scale.x * scale.y); float most = Mathf.Max(area.x, Mathf.Max(area.y, area.z)) * 0.5f;
+            for (int i = 0; i < o.t.Count; i += 3)
+            {
+                var f = Vector3.Cross(o.v[o.t[i + 1]] - o.v[o.t[i]], o.v[o.t[i + 2]] - o.v[o.t[i]]); float x = Mathf.Abs(f.x), y = Mathf.Abs(f.y), z = Mathf.Abs(f.z);
+                if ((y >= x && y >= z ? area.y : x >= z ? area.x : area.z) < most) for (int k = 0; k < 3; k++) o.uv[o.t[i + k]] = new Vector2(0.5f, 0.5f);
             }
             return o;
         }

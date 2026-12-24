@@ -16,7 +16,7 @@ namespace StoryMaker
         public static readonly string[] Names =
         {
             "Plain", "Grass", "Dirt", "Sand", "Snow", "Stone", "Cobblestone", "Bricks", "Concrete", "Plaster", "Planks", "Wood", "Bark", "Shingles", "Tiles",
-            "Checker", "Metal", "Fabric", "Carpet", "Stripes", "Dots", "Leaves", "Water", "Marble", "Moon dust", "Hull panels", "Window lights", "Raindrops"
+            "Checker", "Metal", "Fabric", "Carpet", "Stripes", "Dots", "Leaves", "Water", "Marble", "Moon dust", "Hull panels", "Window lights", "Raindrops", "Soft spot"
         };
 
         const int Size = 256;
@@ -143,6 +143,12 @@ namespace StoryMaker
                     float s = u * 7; int col = MathX.Mod(Mathf.FloorToInt(s), 7); float drift = 0.5f + 0.25f * Mathf.Sin((v + MathX.Hash01(col, 244)) * 2 * Mathf.PI) + 0.1f * Mathf.Sin((v * 3 + MathX.Hash01(col, 245)) * 2 * Mathf.PI), run = Frac(v + MathX.Hash01(col, 246));
                     float trail = MathX.Smooth(0.07f, 0.02f, Mathf.Abs(Frac(s) - drift)) * MathX.Smooth(0.45f, 0.4f, run) * MathX.Smooth(0f, 0.3f, run);
                     h = Mathf.Max(h, trail * 0.4f); bump = 6; return (1, h * 0.5f, new Color(1, 1, 1, Mathf.Lerp(0.16f, 1, Mathf.Clamp01(h * 1.6f))));
+                }
+                case "Soft spot":
+                {
+                    // Laid over a shape once, from the middle outwards: a pool of light, a stain or a puddle without an edge.
+                    float x = Mathf.Min(u, 1 - u) * 2, y = Mathf.Min(v, 1 - v) * 2, far = Mathf.Sqrt(x * x + y * y) + 0.05f * (Fbm(u, v, 6, 2, 251) - 0.5f);
+                    bump = 0; return (1, 0, new Color(1, 1, 1, Mathf.Pow(MathX.Smooth(1f, 0f, far / 0.96f), 2.2f)));
                 }
                 default: bump = 0; return (1, 0, w);
             }

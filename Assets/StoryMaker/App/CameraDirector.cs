@@ -83,6 +83,12 @@ namespace StoryMaker
         /// <summary>The line is over. Waits a moment in case another one follows, so the camera doesn't bounce.</summary>
         public void TalkOver() { if (mode == Mode.Talk) release = 0.25f; }
 
+        /// <summary>The player is somewhere else all at once, so the view glides over there.</summary>
+        public void Ease(float seconds) { if (mode == Mode.Player) Begin(Mode.Player, seconds); }
+
+        /// <summary>The player got into a car.</summary>
+        public void Ride(float heading) { rest = 10f; if (mode == Mode.Player && Mathf.Abs(Mathf.DeltaAngle(yaw, heading)) > 100f) yaw = heading; Ease(0.7f); }
+
         public void Kick(float degrees) { pitch = Mathf.Max(-80f, pitch - degrees); kick += degrees; }
 
         /// <summary>Hands the camera to the author, to fly or to follow what they steer.</summary>
@@ -104,6 +110,7 @@ namespace StoryMaker
             if (canLook && mode == Mode.Player)
             {
                 var d = Keys.Look(dt) * (sensitivity * Mathf.Lerp(1f, zoomFov / PlayerFov, zoom));
+                if (d.sqrMagnitude > 0.01f) rest = 0f;
                 yaw = Mathf.Repeat(yaw + d.x, 360f);
                 pitch = Mathf.Clamp(pitch - d.y, session.player.firstPerson ? -80f : -35f, session.player.firstPerson ? 80f : 70f);
                 distance = Mathf.Clamp(distance - Keys.Scroll * 0.5f, 1.4f, 7f);
@@ -137,8 +144,31 @@ namespace StoryMaker
             session.player.person.view.ShadowOnly(session.player.firstPerson && mode == Mode.Player && blend > 0.75f);
         }
 
+        float rest;                                      // seconds since the player last looked around
+
+        /// <summary>Behind the car they are driving, or just above it in first person.</summary>
+        Shot Chase(float dt)
+        {
+            var d = session.driving; float fast = Mathf.Clamp01(Mathf.Abs(d.Speed) / d.Top); bool first = session.player.firstPerson;
+            if (dt > 0f && first) yaw = Mathf.Repeat(yaw + d.Turned, 360f);
+            // It swings back behind the car when the mouse has been still for a moment.
+            if ((rest += dt) > 1.2f && Mathf.Abs(d.Speed) > 1f)
+            {
+                float k = 1f - Mathf.Exp(-3f * dt);
+                yaw = Mathf.Repeat(Mathf.LerpAngle(yaw, d.Heading, k), 360f); pitch = Mathf.Lerp(pitch, first ? 4f : 13f, k * 0.6f);
+            }
+            var look = Quaternion.Euler(pitch, yaw, 0);
+            if (first) return new Shot { pos = d.Roof, rot = look, fov = 66f + 8f * fast };
+            var aim = d.Middle + Vector3.up * (d.Half.y * 0.7f);
+            float want = Mathf.Clamp(d.Half.magnitude * 2.4f + 0.8f, 2f, 30f) * distance / 3.4f;
+            if (Physics.SphereCast(aim, 0.2f, look * Vector3.back, out var hit, want, Looks.SolidMask, QueryTriggerInteraction.Ignore)) want = Mathf.Max(0.5f, hit.distance);
+            reach = want < reach ? want : Mathf.MoveTowards(reach, want, 9f * dt);
+            return new Shot { pos = aim + look * Vector3.back * reach, rot = look, fov = PlayerFov + 9f * fast };
+        }
+
         Shot Follow(float dt)
         {
+            if (session.driving.On) return Chase(dt);
             var p = session.player.person; var t = p.t;
             float h = p.view.Height;
             var look = Quaternion.Euler(pitch, yaw, 0);

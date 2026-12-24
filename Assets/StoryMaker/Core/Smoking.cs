@@ -41,14 +41,23 @@ namespace StoryMaker
             // The cigarette runs along the hand's +X, out of the back of it. The fingers point along -Y.
             bool lean = anim == Leaning; float k = Lift(t), sway = Mathf.Sin(t * 1.1f) * 0.006f;
             var rest = lean ? Turn(V(0.5f, 0.1f, 0.85f), V(0.12f, 0.95f, 0.1f)) : Turn(V(0.95f, -0.12f, 0.25f), V(-0.05f, -0.85f, 0.5f));
-            var waits = shoulder + (lean ? V(0.05f, -0.1f + sway, 0.235f) : V(0.1f, -0.42f + sway, 0.13f)) * reach;
-            // Up to the lips the palm faces the mouth and the fingers point up and across.
-            var to = face * Turn(V(0.16f, -0.1f, 1f), V(-0.66f, 0.75f, 0.06f));
+            var waits = shoulder + (lean ? V(0.085f, 0.0f + sway, 0.31f) : V(0.1f, -0.42f + sway, 0.13f)) * reach;
+            // Up to the lips the hand comes from below and from the side, so the face stays in view.
+            var to = face * Turn(V(0.3f, -0.12f, 1f), V(-0.42f, 0.9f, 0.1f));
             hand = Quaternion.Slerp(rest, to, k);
             var there = mouth - to * fingers;
             // On its way it swings out in front, so it doesn't pass through the chest.
             wrist = Vector3.Lerp(waits, there, k) + V(0.03f, 0f, 0.07f) * (reach * Mathf.Sin(k * Mathf.PI));
-            elbowTo = Vector3.Lerp(lean ? V(0.25f, -1f, 0.05f) : V(0.5f, -0.4f, -1f), V(0.6f, -1f, 0.05f), k);
+            elbowTo = Vector3.Lerp(lean ? V(0.12f, -1f, 0.1f) : V(0.5f, -0.4f, -1f), V(0.6f, -1f, 0.05f), k);
+        }
+
+        /// <summary>Leaning on the wall, the other arm lies across the waist and its hand holds the smoking arm by the elbow.</summary>
+        /// <param name="elbow">The right one.</param>
+        public static void Cradle(Vector3 elbow, float reach, out Vector3 wrist, out Quaternion hand, out Vector3 elbowTo)
+        {
+            // The palm of a left hand looks along +X, and here that is up and back at the elbow.
+            hand = Turn(V(-0.12f, 0.85f, -0.5f), V(1f, 0.16f, -0.1f));
+            wrist = elbow + V(-0.095f, -0.052f, 0.035f) * reach; elbowTo = V(-1f, -1.4f, 0.4f);
         }
 
         static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);

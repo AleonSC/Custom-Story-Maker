@@ -199,12 +199,12 @@ namespace StoryMaker
         static readonly List<string> idle = new List<string>();
 
         /// <summary>A shape whose texture is laid out for its real size. Give it back with <see cref="Return"/>.</summary>
-        public static Mesh Fit(string shape, Vector3 size, float tiling, out string key)
+        public static Mesh Fit(string shape, Vector3 size, string pattern, float tiling, out string key)
         {
             var info = ShapeLibrary.Get(shape);
             size = new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z));
-            key = info.name + "|" + size.x.ToString("0.00") + "|" + size.y.ToString("0.00") + "|" + size.z.ToString("0.00") + "|" + tiling.ToString("0.00");
-            if (!fitted.TryGetValue(key, out var f) || f.mesh == null) fitted[key] = f = new Fitted { mesh = ToMesh(info.Mesh.BoxMapped(size, tiling), info.name) };
+            key = info.name + "|" + size.x.ToString("0.00") + "|" + size.y.ToString("0.00") + "|" + size.z.ToString("0.00") + "|" + tiling.ToString("0.00") + (pattern == "Window lights" || pattern == "Soft spot" ? pattern : "");
+            if (!fitted.TryGetValue(key, out var f) || f.mesh == null) fitted[key] = f = new Fitted { mesh = ToMesh(info.Fitted(size, pattern, tiling), info.name) };
             if (f.users++ == 0) idle.Remove(key);
             return f.mesh;
         }

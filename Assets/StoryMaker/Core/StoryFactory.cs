@@ -214,6 +214,115 @@ namespace StoryMaker
                 TobinChoice(kind, trust, lantern, tobin, lampBase, glass, beam)));
         }
 
+        /// <summary>
+        /// A drive through the neon street to the alley where Nyx waits, smoking. Park, get out, talk to her, and leave with or without her.
+        /// </summary>
+        public static Story SmokeBreak()
+        {
+            var s = new Story { title = "Smoke Break", author = "Story Maker", description = "Drive through the rain, park by the alley, and hear what the woman with the cigarette wants. Three endings." };
+            var hero = CharacterCatalog.BaseMale("Kade");
+            hero.styles["top"] = "Jacket"; hero.styles["hair"] = "Side part"; hero.styles["shoes"] = "Boots"; hero.nameColor = Hex.Parse("#6FE6F2");
+            hero.colors["top"] = Hex.Parse("#20303A"); hero.colors["bottom"] = Hex.Parse("#1C1E26"); hero.colors["hair"] = Hex.Parse("#1D1A1C");
+            s.characters.Add(hero); s.player.design = hero.id;
+            var chip = new ItemDef { name = "Data chip", description = "Still warm from her pocket. It hums a little.", color = Hex.Parse("#6FE6F2") }; s.items.Add(chip);
+            var rides = new VariableDef { name = "she comes along", type = VarType.YesNo, value = "no" }; var ready = new VariableDef { name = "ready to go", type = VarType.YesNo, value = "no" };
+            s.variables.Add(rides); s.variables.Add(ready);
+
+            var sc = NewScene("Neon street", "Neon street"); s.scenes.Add(sc); s.startScene = sc.id;
+            Weapons.Resolve(s, sc.objects);
+            var o = sc.objects; var she = o.Find(x => x.name == "Woman smoking");
+            // The player's side of the street is kept free of traffic.
+            foreach (var x in o.FindAll(x => x.name == "Car driving by" && x.pos.z > 0)) o.RemoveAll(y => y == x || y.parent == x.id);
+
+            // ---- The player's car, a few blocks away and facing the alley ----
+            o[0].pos = V(112, 0.06f, 3.6f); o[0].rot = V(0, -90, 0);
+            int first = o.Count; var car = SetPieces.AddTo(o, "Neon car", V(112, 0.06f, 1.7f), -90, 1, "Your car");
+            for (int i = first; i < o.Count; i++)
+            {
+                var c = Hex.Parse("#6FE6F2");
+                if (o[i].light != null) o[i].light.color = c;
+                else if (o[i].shape != null && (o[i].name == "Light strip" || o[i].name == "Hubs" || o[i].name == "Underglow")) { c.a = o[i].shape.surface.color.a; o[i].shape.surface.color = c; }
+            }
+            foreach (int k in new[] { -1, 1 }) { var beam = Make.Light(V(0.62f * k, 0.72f, 2.2f), "#DFF3FF", 14, 34, car.id); beam.name = "Headlight"; beam.light.spot = true; beam.light.angle = 58; beam.rot = V(5, 3 * k, 0); o.Add(beam); }
+            o.Add(Shape("Flat panel", V(0, 0.012f, 7.4f), V(5.4f, 0.004f, 11), "#DFF3FF58", "Soft spot", default, car.id, "Headlight beam").Shiny(0.9f).Glow(0.5f).Ghost());
+            var seat = Marker("Passenger door", V(1.75f, 0.1f, 0.2f), -90); seat.parent = car.id; o.Add(seat);
+
+            // ---- Where to park ----
+            var bay = Group("Parking bay", V(6.6f, 0.07f, 3.1f)); o.Add(bay);
+            foreach (int k in new[] { -1, 1 })
+            {
+                o.Add(Shape("Cube", V(0, 0, 1.35f * k), V(6.4f, 0.02f, 0.08f), "#B8FF5C", "Plain", default, bay.id, "Bay line").Glow(2.4f).Ghost());
+                o.Add(Shape("Cube", V(3.2f * k, 0, 0), V(0.08f, 0.02f, 2.78f), "#B8FF5C", "Plain", default, bay.id, "Bay line").Glow(2.4f).Ghost());
+            }
+            var sign = Obj(ObjKind.Text, "Park here", V(0, 2.7f, 0.2f), V(0, 90, 0), bay.id); sign.text = new TextDef { text = "PARK", size = 0.8f, color = Hex.Parse("#B8FF5C") }; o.Add(sign);
+
+            var alley = Cam("Alley shot", V(0.95f, 1.5f, 7.7f), V(-1, -44, 0), 34); o.Add(alley);
+
+            // ---- What happens ----
+            o.Add(Trigger("Opening", TriggerWhen.SceneStarts, V(112, 1, 6.2f), Vector3.one,
+                Do("drive", "do", "Get in", "what", car.id),
+                Do("title", "title", "Smoke Break", "sub", "\"The alley by the arcade. Come alone.\"", "seconds", "3"),
+                Do("objective", "text", "Park by the alley")));
+
+            var arrive = Trigger("At the bay", TriggerWhen.PlayerEnters, bay.pos + V(1, 1.2f, 0), V(9, 2.6f, 3.6f), Do("subtitle", "text", "This is the place. Stop here and get out.", "seconds", "4"));
+            arrive.trigger.conditions.Add(new Condition { kind = CondKind.Driving, target = car.id }); o.Add(arrive);
+
+            // It runs as soon as the player stands in the area without the car.
+            var parked = Trigger("Out of the car", TriggerWhen.PlayerEnters, V(4, 1.6f, 2.4f), V(26, 3.6f, 13),
+                Do("hide", "what", bay.id), Do("objective_done", "text", "Park by the alley"),
+                Cutscene(
+                    Do("camera", "camera", alley.id, "seconds", "1.4", "look", she.id), Do("wait", "seconds", "2.4")).With("seconds", "0.8"),
+                Do("objective", "text", "Talk to the woman in the alley"));
+            parked.trigger.conditions.Add(new Condition { kind = CondKind.Driving, value = "no" }); o.Add(parked);
+
+            var handover = Trigger("The chip", TriggerWhen.OnlyWhenCalled, V(-0.4f, 1, 14.5f), Vector3.one,
+                Do("sound", "sound", "Chime", "volume", "0.5"), Do("give", "item", chip.id), Do("objective_done", "text", "Talk to the woman in the alley"),
+                Say(she.id, "Everything they did to this city is on there. Drive until the lights stop. Don't look at it, and don't stop for anyone.",
+                    Choice("Come with me. There's a free seat.",
+                        Do("set", "var", rides.id, "value", "yes"),
+                        Say(she.id, "...You're either kind or stupid. Fine. Let me put this out.").With("expression", "Happy"),
+                        Do("walk", "who", she.id, "to", seat.id, "speed", "Walk", "wait", "yes"),
+                        Do("sound", "sound", "Door close", "at", seat.id), Do("hide", "what", she.id),
+                        Do("set", "var", ready.id, "value", "yes"), Do("objective", "text", "Get back in the car and drive out of the city")),
+                    Choice("And you?",
+                        Say(she.id, "Me? I'm going to finish my smoke. Go."),
+                        Do("set", "var", ready.id, "value", "yes"), Do("objective", "text", "Get back in the car and drive out of the city"))).With("focus", "Close-up"));
+            o.Add(handover);
+
+            var talk = Trigger("Talk to her", TriggerWhen.Interact, V(-1.1f, 1.2f, 10.6f), V(3, 2.4f, 3.4f),
+                Say(she.id, "Nice parking. The whole street heard you.",
+                    Choice("You said the alley. I'm here.",
+                        Say(she.id, "So you are. I had a bet with myself that you'd drive straight past."),
+                        Do("run", "trigger", handover.id)),
+                    Choice("Those things will kill you.",
+                        Say(she.id, "Get in line. There are four people on this street who want to do it faster.").With("expression", "Happy"),
+                        Do("run", "trigger", handover.id)),
+                    Choice("Sorry. Wrong alley.",
+                        Say(she.id, "Sure it is. Mind the puddle."),
+                        Do("fade", "to", "Black", "seconds", "1.6"),
+                        Do("end", "name", "Wrong Alley", "text", "You drove home and slept badly. In the morning the arcade was gone, and nobody remembered it.", "mood", "Neutral"))).With("focus", "Over shoulder"));
+            talk.trigger.prompt = "Talk"; o.Add(talk);
+
+            var away = Trigger("Out of the city", TriggerWhen.OnlyWhenCalled, V(-108, 1, 0), Vector3.one,
+                Do("objective_done", "text", "Get back in the car and drive out of the city"),
+                If(Is(rides.id, "yes"), new[]
+                {
+                    Do("subtitle", "text", "\"Mind if I smoke?\"", "seconds", "2.5", "wait", "yes"), Do("fade", "to", "Black", "seconds", "2"),
+                    Do("end", "name", "Passenger Seat", "text", "She opened the window a finger wide and let the rain in. Behind you the city went out, one tower at a time.", "mood", "Good")
+                }, new[]
+                {
+                    Do("subtitle", "text", "In the mirror, one small red light. Then none.", "seconds", "2.5", "wait", "yes"), Do("fade", "to", "Black", "seconds", "2"),
+                    Do("end", "name", "Special Delivery", "text", "The chip reached the coast by morning. Nobody ever asked who had carried it there, or who had waited in the rain.", "mood", "Secret")
+                }));
+            o.Add(away);
+            foreach (var (name, x) in new[] { ("West end", -104f), ("East end", 118f) })
+            {
+                var end = Trigger(name, TriggerWhen.PlayerEnters, V(x, 1.5f, 0), V(5, 5, 14), Do("run", "trigger", away.id));
+                end.trigger.conditions.Add(Is(ready.id, "yes")); end.trigger.conditions.Add(new Condition { kind = CondKind.Driving, target = car.id }); o.Add(end);
+            }
+            return s;
+        }
+
         static StoryAction TobinChoice(VariableDef kind, VariableDef trust, ItemDef lantern, SceneObject tobin, SceneObject lamp, SceneObject glass, SceneObject beam)
         {
             var light = Choice("Ships will crash without it. I'm lighting it.",

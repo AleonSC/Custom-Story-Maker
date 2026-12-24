@@ -23,7 +23,7 @@ namespace StoryMaker
         }
 
         /// <summary>A moment to come back to after being defeated.</summary>
-        public sealed class Checkpoint { public string story, sceneId; public StorySave save; public Dictionary<string, PropMoves.Run> moves; public Vector3 at; public float yaw; public bool firstPerson, begun; }
+        public sealed class Checkpoint { public string story, sceneId; public StorySave save; public Dictionary<string, PropMoves.Run> moves; public Vector3 at; public float yaw; public string car; public bool firstPerson, begun; }
 
         public readonly Story story;
         public readonly World world;
@@ -32,6 +32,7 @@ namespace StoryMaker
         public readonly PlayerControl player;
         public readonly CameraDirector camera;
         public readonly Combat combat;
+        public readonly Driving driving;
         public Navigator nav { get; private set; }
         public bool Paused { get; private set; }
 
@@ -61,12 +62,12 @@ namespace StoryMaker
             world.Load(story, scene);
             player = new PlayerControl(this, story.Character(story.player.design) ?? (story.characters.Count > 0 ? story.characters[0] : CharacterCatalog.BaseMale("Player"))) { firstPerson = from != null ? from.firstPerson : story.player.firstPerson };
             runner = new StoryRunner(story, this);
-            combat = new Combat(this);
+            combat = new Combat(this); driving = new Driving(this);
             if (from != null)
             {
                 runner.Restore(from.save);
                 var life = runner.Life(ActionCatalog.Player); life.health = life.max; life.down = false;
-                Arrive(scene, from.at, from.yaw, from.begun);
+                Arrive(scene, from.at, from.yaw, from.begun, from.car);
             }
             else Arrive(scene, options.at, options.yaw);
             if (options.trigger != null && from == null) runner.ForceRun(options.trigger);
@@ -80,7 +81,7 @@ namespace StoryMaker
         public void Dispose()
         {
             foreach (var j in jobs) j.Cancel();
-            jobs.Clear(); combat.Clear();
+            jobs.Clear(); combat.Clear(); driving.Clear();
             nav?.Dispose(); player.Dispose(); world.Dispose();
             AudioBank.StopSounds(); AudioBank.Quiet(0.6f);
             Time.timeScale = 1f; AudioListener.pause = false;
@@ -89,10 +90,10 @@ namespace StoryMaker
 
         // ---- Scenes ----
 
-        void Arrive(StoryScene scene, Vector3? at, float yaw, bool resumed = false)
+        void Arrive(StoryScene scene, Vector3? at, float yaw, bool resumed = false, string car = null)
         {
             foreach (var j in jobs) j.Cancel();
-            jobs.Clear(); people.Clear(); inside.Clear(); usable = null; combat.Clear();
+            jobs.Clear(); people.Clear(); inside.Clear(); usable = null; combat.Clear(); driving.Clear();
             cutscene = null; skipping = false; hud.Watching(film != null);
             if (runner.PlayerDown) runner.Revive(ActionCatalog.Player, 1f);            // a new place is a new start
             player.person.down = player.person.view.down = false; if (player.person.view.anim == "Fall down") player.person.view.anim = "Idle";
@@ -107,7 +108,9 @@ namespace StoryMaker
             if (Navigator.Ground(pos, out var y, 0.6f, 4f)) pos.y = y;
             player.Put(pos, Quaternion.Euler(0, yaw, 0));
             player.person.view.gait = null;
-            camera.Snap(yaw); camera.Prime();
+            camera.Snap(yaw);
+            if (car != null) { driving.GetIn(world.Get(car)); camera.Snap(yaw); }
+            camera.Prime();
             saved = Remember(resumed);
             runner.EnterScene(scene, resumed);
         }
@@ -115,7 +118,7 @@ namespace StoryMaker
         Checkpoint saved;
         Checkpoint Remember(bool begun) => story.player.onDefeat != "Try again" ? null : new Checkpoint
         {
-            story = StoryJson.ToJson(story), save = runner.Save(), moves = PropMoves.Save(story), sceneId = scene.id, at = player.go.transform.position, yaw = player.go.transform.eulerAngles.y, firstPerson = player.firstPerson, begun = begun
+            story = StoryJson.ToJson(story), save = runner.Save(), moves = PropMoves.Save(story), sceneId = scene.id, at = player.go.transform.position, yaw = player.go.transform.eulerAngles.y, car = driving.car?.data.id, firstPerson = player.firstPerson, begun = begun
         };
 
         void Meet(ObjectView v)
@@ -136,7 +139,7 @@ namespace StoryMaker
             var c = how == "White" ? Color.white : Color.black;
             if (how != "None") yield return FadeTo(c, 0.45f);
             var scene = story.Scene(id);
-            hud.HideLine(); hud.Prompt(null); hud.Subtitle(null); hud.Title(null, null, 0f);
+            hud.HideLine(); hud.Prompt(null); hud.Subtitle(null); hud.Title(null, null, 0f); driving.Clear();
             world.Load(story, scene);
             Arrive(scene, null, 0f);
             yield return null;
@@ -178,9 +181,10 @@ namespace StoryMaker
             if (transition != null) { transition.Step(dt); if (transition.Done) transition = null; }
             nav.Tick(dt);
             Travel();
-            player.Tick(dt, runner.PlayerFrozen || Moving || ended || !camera.OnPlayer);
+            bool frozen = runner.PlayerFrozen || Moving || ended || !camera.OnPlayer;
+            if (driving.On) driving.Tick(dt, frozen); else player.Tick(dt, frozen);
             foreach (var p in new List<Person>(people.Values)) if (!p.IsPlayer) p.Tick(dt);
-            if (!Moving && !ended && !Still) combat.Tick(dt, !runner.PlayerFrozen && camera.OnPlayer && !camera.Blending && player.person.directed == 0 && !player.person.Walking);
+            if (!Moving && !ended && !Still) combat.Tick(dt, !runner.PlayerFrozen && camera.OnPlayer && !driving.On && !camera.Blending && player.person.directed == 0 && !player.person.Walking);
             player.person.view.Tick(dt);
             if (!Moving && !ended && !Still) { Areas(); runner.Tick(dt); }
             for (int i = 0; i < jobs.Count; i++) Run(jobs[i]);
@@ -201,8 +205,9 @@ namespace StoryMaker
                 var v = world.All[i];
                 if (v.data.paths == null || !v.go.activeInHierarchy) continue;
                 var was = v.t.localToWorldMatrix;
-                if (!v.Travel(dt)) continue;
-                travelling.Add((v, was));
+                float pace = driving.Pace(v);
+                if (pace <= 0f || !v.Travel(dt * pace)) continue;
+                travelling.Add((v, was)); driving.Went(v, v.t.position - (Vector3)was.GetColumn(3));
                 if (!PropMoves.Moving(v.data)) nav.Changed();                 // it has arrived
             }
             if (travelling.Count > 0) Shove();
@@ -241,7 +246,7 @@ namespace StoryMaker
             camera.Tick(d, !Paused && !ended && !runner.DialogueOpen && !Moving && !runner.controlsLocked && !runner.InCutscene);
             hud.Bars(camera.Bars); hud.Fade(skipping ? Color.black : fade);
             bool playing = camera.OnPlayer && !runner.DialogueOpen && !ended && !Moving && !fallen;
-            if (player.firstPerson && playing && !camera.Blending) player.person.view.InView(Camera.main.transform, 1f);
+            if (player.firstPerson && playing && !camera.Blending && !driving.On) player.person.view.InView(Camera.main.transform, 1f);
             Health(playing && !runner.InCutscene);
             world.Tick(d, camera.OnPlayer ? player.go.transform.position : Camera.main != null ? Camera.main.transform.position : Vector3.zero);
         }
@@ -342,7 +347,7 @@ namespace StoryMaker
                 if (d == null || !d.HasArea || d.when == TriggerWhen.AreaHit) continue;
                 if (d.when == TriggerWhen.Interact)
                 {
-                    if (!v.go.activeInHierarchy || !player.person.Present || !Touches(v, player.person) || !runner.CanInteract(v.data.id)) continue;
+                    if (driving.On || !v.go.activeInHierarchy || !player.person.Present || !Touches(v, player.person) || !runner.CanInteract(v.data.id)) continue;
                     float far = (v.t.position - player.person.t.position).sqrMagnitude;
                     if (far < best) { best = far; usable = v; }
                     continue;
@@ -366,9 +371,16 @@ namespace StoryMaker
 
         void Prompts()
         {
-            bool show = usable != null && !Moving && !ended && !runner.PlayerFrozen && camera.OnPlayer;
-            hud.Prompt(show ? string.IsNullOrEmpty(usable.data.trigger.prompt) ? "Interact" : runner.Fill(usable.data.trigger.prompt) : null);
-            if (show && Keys.Use) runner.Interact(usable.data.id);
+            bool can = !Moving && !ended && !runner.PlayerFrozen && camera.OnPlayer; ObjectView ride = null;
+            if (driving.On) hud.Prompt(can && driving.Slow ? "Get out" : null);
+            else if (usable != null) hud.Prompt(can ? string.IsNullOrEmpty(usable.data.trigger.prompt) ? "Interact" : runner.Fill(usable.data.trigger.prompt) : null);
+            else { ride = can && !player.person.Walking ? driving.Near() : null; hud.Prompt(ride != null ? "Drive" : null); }
+            if (can && Keys.Use)
+            {
+                if (driving.On) driving.Leave();
+                else if (usable != null) runner.Interact(usable.data.id);
+                else if (ride != null) driving.GetIn(ride);
+            }
             if (Keys.SwapView && !runner.PlayerFrozen && camera.OnPlayer) player.firstPerson = !player.firstPerson;
         }
 
@@ -394,7 +406,7 @@ namespace StoryMaker
             var color = who?.Def != null ? who.Def.nameColor : new Color(0.75f, 0.8f, 0.9f);
             var other = who == null ? null : who.IsPlayer ? Listener(r.context, who) : me;
             string focus = r.focus;
-            if (focus == "Auto" || focus == "") focus = !player.firstPerson && camera.Free && who != null && other != null && other != who && Vector3.Distance(who.t.position, other.t.position) < 6f ? "Over shoulder" : "Stay";
+            if (focus == "Auto" || focus == "") focus = !player.firstPerson && !driving.On && camera.Free && who != null && other != null && other != who && Vector3.Distance(who.t.position, other.t.position) < 6f ? "Over shoulder" : "Stay";
             if (who != null)
             {
                 speaking = who; who.talking = true;
@@ -500,8 +512,9 @@ namespace StoryMaker
             hud.Hurt(Mathf.Max(hurtFlash * 0.7f, life.down ? 0.5f : life.health < life.max * 0.25f ? 0.22f + 0.08f * Mathf.Sin(Time.time * 4f) : 0f));
             hud.Life(playing && (bars == "Always" || bars == "When it matters" && (life.health < life.max - 0.01f || me.hurt < 6f)), life.health, life.max);
             var held = runner.Holding(ActionCatalog.Player);
+            if (driving.On) held = null;
             hud.Weapon(playing ? held : null, combat.Left(me), combat.Spare(me), me.reloading > 0f);
-            hud.Crosshair(playing && !runner.PlayerDown && (combat.showCross || player.firstPerson), combat.onTarget, combat.hitMark, held != null && me.Ranged);
+            hud.Crosshair(playing && !driving.On && !runner.PlayerDown && (combat.showCross || player.firstPerson), combat.onTarget, combat.hitMark, held != null && me.Ranged);
             var boss = combat.boss != null ? runner.Life(combat.boss) : null; var who = combat.boss != null ? combat.Of(combat.boss) : null;
             hud.Boss(boss != null && who != null && !ended && (!who.p.down || who.hurt < 2f) ? string.IsNullOrEmpty(combat.bossName) ? who.p.Name : combat.bossName : null, boss != null ? boss.health / boss.max : 0f);
 
@@ -541,6 +554,13 @@ namespace StoryMaker
             return true;
         }
 
+        public bool IsDriving(string id)
+        {
+            if (!driving.On || string.IsNullOrEmpty(id)) return driving.On;
+            var v = world.Get(id);
+            return v != null && (driving.car.t.IsChildOf(v.t) || v.t.IsChildOf(driving.car.t));
+        }
+
         public bool IsVisible(string id)
         {
             if (id == ActionCatalog.Player) return true;
@@ -572,7 +592,7 @@ namespace StoryMaker
         void IStoryHost.Defeated(string who, string by, List<Flow> next)
         {
             combat.Defeated(who);
-            if (who == ActionCatalog.Player) { var f = new Flow(Fallen(next, saved)); jobs.Add(f); }
+            if (who == ActionCatalog.Player) { driving.GetOut(true); var f = new Flow(Fallen(next, saved)); jobs.Add(f); }
         }
 
         bool fallen;
@@ -657,6 +677,7 @@ namespace StoryMaker
                     var p = Find(a.Str("who"), c); if (p == null) { Missing(a, "character"); break; }
                     if (!Spot(a.Str("to"), c, out var to, out var yaw)) { Missing(a, "destination"); break; }
                     bool person = Find(a.Str("to"), c) != null;
+                    if (p.IsPlayer) driving.GetOut(true);
                     p.directed++;
                     try
                     {
@@ -785,9 +806,18 @@ namespace StoryMaker
                 {
                     var p = Find(a.Str("who"), c); if (p == null) { Missing(a, "character"); break; }
                     if (!Spot(a.Str("to"), c, out var at, out var yaw)) { Missing(a, "place"); break; }
+                    if (p.IsPlayer) driving.GetOut(true);
                     if (Navigator.Ground(at, out var y, 0.6f, 4f)) at.y = y;
                     p.Put(at, yaw);
                     if (p.IsPlayer && camera.OnPlayer) camera.Snap(yaw ?? p.t.eulerAngles.y);
+                    break;
+                }
+                case "drive":
+                {
+                    if (a.Str("do") == "Get out") { driving.GetOut(true); break; }
+                    var v = Thing(a.Str("what"), c);
+                    if (!driving.GetIn(v)) { Missing(a, "car that can be driven"); break; }
+                    if (camera.OnPlayer && fade.a > 0.5f) camera.Snap(driving.Heading);
                     break;
                 }
                 case "view": player.firstPerson = a.Str("view") == "First person"; break;

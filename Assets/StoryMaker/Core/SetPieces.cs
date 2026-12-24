@@ -107,6 +107,8 @@ namespace StoryMaker
         {
             public readonly List<SceneObject> list = new List<SceneObject>();
             readonly string root;
+            /// <summary>Lets the player get in and drive the whole piece.</summary>
+            public void Drivable(float speed) => list[0].drive = new DriveDef { speed = speed };
             /// <summary>Where the next parts are measured from.</summary>
             public Vector3 at;
             public B(string name) { var g = Make.Group(name); list.Add(g); root = g.id; }
