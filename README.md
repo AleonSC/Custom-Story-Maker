@@ -20,6 +20,7 @@ To make a standalone app: **Story Maker > Build for this computer...**
 | **Sky** | Time of day, weather and fog, or open space with a planet of your choice. Each scene has its own gravity. |
 | **Triggers** | Areas that run steps when the player walks in, leaves or presses E. Also timers, scene starts and conditions. |
 | **Steps** | Dialogue, animations, characters appearing, spawning, moving, camera shots, weather, lightning, sounds, items and more. |
+| **Cutscenes** | Take control of a camera and fly it: the move is recorded and plays back in the story. Put it in a **Cutscene** step to lock the controls and add black bars. |
 | **Choices** | Any number per dialogue. Each runs its own steps, can set off another trigger, and can have conditions. |
 | **Extras** | Several scenes, variables, items, objectives, multiple endings, share codes, undo, autosave. |
 
@@ -35,6 +36,14 @@ To make a standalone app: **Story Maker > Build for this computer...**
 | Edit one part of a group | Double-click it |
 | See inside (hide roofs) | `T` |
 | Play from start / from here | `F5` / `F6` |
+
+| Recording a camera | |
+|---|---|
+| Start / stop | `R` |
+| Look, move, up / down | Mouse, `WASD`, `E` / `Q` |
+| Zoom | Scroll |
+| Fast / slow | `Shift` / `C` |
+| Leave without saving | `Esc` |
 
 | Playing | |
 |---|---|

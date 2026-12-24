@@ -33,6 +33,7 @@ namespace StoryMaker
         enum Nav { None, Look, Pan, Orbit }
         Nav nav;
         string through;                                          // looking through this camera object
+        float watching = -1f;                                    // how far into its recorded move, or negative when it stands still
         (Vector3 at, float yaw, float pitch) backTo;
 
         public EditorView(EditorModel model, Camera cam, VisualElement uiRoot)
@@ -257,7 +258,14 @@ namespace StoryMaker
             if (through != null)
             {
                 var v = world.Get(through);
-                if (v == null) LeaveCamera(false); else { cam.transform.SetPositionAndRotation(v.t.position, v.t.rotation); cam.fieldOfView = v.data.camera != null ? v.data.camera.fov : 50f; }
+                if (v == null) LeaveCamera(false);
+                else if (watching >= 0f && v.data.camera?.move != null)
+                {
+                    CameraOperator.At(CameraMoves.At(v.data.camera.move, watching), v.t, v.data.camera.fov, out var p, out var r, out var f);
+                    cam.transform.SetPositionAndRotation(p, r); cam.fieldOfView = f;
+                    if ((watching += dt) > v.data.camera.move.seconds + 0.6f) LeaveCamera(true);
+                }
+                else { cam.transform.SetPositionAndRotation(v.t.position, v.t.rotation); cam.fieldOfView = v.data.camera != null ? v.data.camera.fov : 50f; }
             }
         }
 
@@ -265,7 +273,7 @@ namespace StoryMaker
         {
             var v = world.Get(id); if (v == null) return;
             if (through == null) backTo = (at, yaw, pitch);
-            through = id; glide = 1f;
+            through = id; glide = 1f; watching = -1f;
             at = v.t.position; yaw = v.t.eulerAngles.y; pitch = Mathf.DeltaAngle(0f, v.t.eulerAngles.x); pivot = at + Forward * 4f;
             screen.SetHint("Looking through " + v.data.name + " · Esc to go back");
         }
@@ -283,6 +291,47 @@ namespace StoryMaker
             var x = new Xf { pos = at, rot = Facing, scale = Vector3.one };
             model.Edit("aim camera", () => SetWorld(o, x, true), Change.Structure);
             Popups.Toast(o.name + " now sees what you see", "camera");
+        }
+
+        // ---- Recorded camera moves ----
+
+        public void WatchMove(string id)
+        {
+            LookThrough(id); if (through != id) return;
+            watching = 0f;
+            screen.SetHint("Playing the move of " + world.Get(id).data.name + " · Esc to stop");
+        }
+
+        public void RecordMove(string id) => Record(id, new PlaySession.Options());
+
+        public void RecordMove(string triggerId, StoryAction step)
+        {
+            var id = step.Str("camera");
+            if (model.scene.Find(id)?.camera == null)
+            {
+                // No camera yet, so one is put where the author is looking from.
+                var o = new SceneObject { kind = ObjKind.Camera, name = model.FreeName("Camera"), camera = new CameraDef() };
+                new Xf { pos = at, rot = Facing, scale = Vector3.one }.ApplyTo(o);
+                id = o.id;
+                model.Edit("new camera", () => { model.scene.objects.Add(o); step.args["camera"] = o.id; }, Change.Structure);
+            }
+            var options = new PlaySession.Options { trigger = triggerId };
+            StartNear(options, world.Get(triggerId));
+            Record(id, options, step.id);
+        }
+
+        void Record(string id, PlaySession.Options o, string step = null)
+        {
+            o.testing = true; o.sceneId = model.scene.id;
+            o.film = new FilmJob { camera = id, step = step, done = take => KeepTake(id, take) };
+            Run(o);
+        }
+
+        void KeepTake(string id, Take take)
+        {
+            var o = model.scene.Find(id); if (o?.camera == null) return;
+            model.Edit("record camera", () => { o.pos = take.pos; o.rot = take.rot; o.camera.fov = take.fov; o.camera.move = take.move; }, Change.Structure);
+            Popups.Toast("Movement saved on " + o.name, "camera");
         }
 
         void SetWorld(SceneObject o, Xf w, bool keepScale)
@@ -737,6 +786,14 @@ namespace StoryMaker
                     float h = Mathf.Tan(o.camera.fov * 0.5f * Mathf.Deg2Rad) * 1.6f, w = h * 16f / 9f; var c = p + f * 1.6f;
                     Vector3 a = c + r * w + u * h, b = c + r * w - u * h, d = c - r * w - u * h, e = c - r * w + u * h;
                     links.Line(p, a); links.Line(p, b); links.Line(p, d); links.Line(p, e); links.Line(a, b); links.Line(b, d); links.Line(d, e); links.Line(e, a);
+                    var move = o.camera.move; if (move == null) break;
+                    int steps = Mathf.Clamp(Mathf.CeilToInt(move.seconds * 10f), 2, 400); var last = p;
+                    for (int i = 1; i <= steps; i++)
+                    {
+                        var next = t.TransformPoint(CameraMoves.At(move, move.seconds * i / steps).pos);
+                        if (i == steps) Arrow(last, next); else links.Line(last, next);
+                        last = next;
+                    }
                     break;
                 }
             }

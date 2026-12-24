@@ -16,6 +16,7 @@ namespace StoryMaker
             public Vector3? at; public float yaw;       // where to put the player, instead of the start marker
             public string trigger;                      // run this straight away
             public bool testing;
+            public FilmJob film;                        // the author is here to record a camera
             public Action leave, restart;
         }
 
@@ -37,6 +38,10 @@ namespace StoryMaker
         float dt, talkGrace;
         ObjectView usable;
         bool ended;
+        StoryAction cutscene; bool skipping; float skipped;
+        CameraOperator film; bool filmedOut;
+        /// <summary>Filming the scene as it stands, so no triggers run.</summary>
+        bool Still => options.film != null && options.film.step == null;
 
         public PlaySession(Story original, Camera cam, Options options)
         {
@@ -51,8 +56,10 @@ namespace StoryMaker
             Arrive(scene, options.at, options.yaw);
             if (options.trigger != null) runner.ForceRun(options.trigger);
             hud.Objectives(runner.objectives); hud.Items(Bag());
-            StartTransition(FadeTo(Color.clear, 0.7f));
             Time.timeScale = 1f;
+            if (Still) { fade = Color.clear; Film(world.Get(options.film.camera), false); }
+            else StartTransition(FadeTo(Color.clear, 0.7f));
+            if (options.film != null && film == null) hud.Film("Play until your \"Camera move\" step. You get the camera there.", null);
         }
 
         public void Dispose()
@@ -71,6 +78,7 @@ namespace StoryMaker
         {
             foreach (var j in jobs) j.Cancel();
             jobs.Clear(); people.Clear(); inside.Clear(); usable = null;
+            cutscene = null; skipping = false; hud.Watching(film != null);
             people[ActionCatalog.Player] = player.person;
             nav?.Dispose(); nav = new Navigator(world);
             foreach (var v in world.All) Meet(v);
@@ -91,7 +99,11 @@ namespace StoryMaker
             if (v.person != null && v.data.actor != null) people[v.data.id] = new Person(this, v.data.id, v.t, v.person, v);
         }
 
-        void IStoryHost.ChangeScene(string sceneId, string how) => StartTransition(ChangeTo(sceneId, how));
+        void IStoryHost.ChangeScene(string sceneId, string how)
+        {
+            if (film != null) filmedOut = true;                               // nothing left to film: the camera only exists in this scene
+            else StartTransition(ChangeTo(sceneId, how));
+        }
 
         void StartTransition(IEnumerator e) { transition?.Cancel(); transition = new Flow(e); }
 
@@ -120,17 +132,31 @@ namespace StoryMaker
 
         public void Tick(float delta)
         {
-            if (Keys.Pause && !ended) SetPause(!Paused);
+            if (film != null) { if (Filming()) return; }
+            else if (Keys.Pause && !ended) SetPause(!Paused);
             Mouse();
             if (Paused) return;
-            dt = Mathf.Min(delta, 0.1f);
+            if (!skipping) { Advance(Mathf.Min(delta, 0.1f)); return; }
+            // Skipping a cutscene plays the rest of it in fast forward behind a black screen, so nothing it changes is missed.
+            float until = Time.realtimeSinceStartup + 0.02f;
+            do
+            {
+                const float step = 0.05f;
+                Advance(step); camera.Tick(step, false); world.Tick(step, player.go.transform.position);
+                if ((skipped += step) > 600f) skipping = false;               // something in it never ends
+            }
+            while (skipping && Time.realtimeSinceStartup < until);
+        }
 
+        void Advance(float step)
+        {
+            dt = step;
             if (transition != null) { transition.Step(dt); if (transition.Done) transition = null; }
             nav.Tick(dt);
             player.Tick(dt, runner.PlayerFrozen || Moving || ended || !camera.OnPlayer);
             foreach (var p in new List<Person>(people.Values)) if (!p.IsPlayer) p.Tick(dt);
             player.person.view.Tick(dt);
-            if (!Moving && !ended) { Areas(); runner.Tick(dt); }
+            if (!Moving && !ended && !Still) { Areas(); runner.Tick(dt); }
             for (int i = 0; i < jobs.Count; i++) Run(jobs[i]);
             jobs.RemoveAll(j => j.Done);
             foreach (var v in world.All) if (v.body != null && !v.body.isKinematic) v.Remember();
@@ -142,8 +168,17 @@ namespace StoryMaker
         public void LateTick(float delta)
         {
             float d = Paused ? 0f : Mathf.Min(delta, 0.1f);
-            camera.Tick(d, !Paused && !ended && !runner.DialogueOpen && !Moving && !runner.controlsLocked);
-            hud.Bars(camera.Bars); hud.Fade(fade);
+            if (film != null)
+            {
+                bool rolling = film.phase == CameraOperator.Phase.Recording;
+                camera.Tick(rolling ? d : Mathf.Min(Time.unscaledDeltaTime, 0.1f), !picking);      // the camera moves even though the story waits
+                hud.Bars(camera.Bars); hud.Fade(rolling ? fade : Color.clear);
+                if (film.phase != CameraOperator.Phase.Review) hud.Film(FilmHelp(rolling), rolling ? film.time : (float?)null);
+                world.Tick(rolling ? d : 0f, Camera.main != null ? Camera.main.transform.position : Vector3.zero);
+                return;
+            }
+            camera.Tick(d, !Paused && !ended && !runner.DialogueOpen && !Moving && !runner.controlsLocked && !runner.InCutscene);
+            hud.Bars(camera.Bars); hud.Fade(skipping ? Color.black : fade);
             hud.Crosshair(player.firstPerson && camera.OnPlayer && !runner.DialogueOpen && !ended);
             world.Tick(d, camera.OnPlayer ? player.go.transform.position : Camera.main != null ? Camera.main.transform.position : Vector3.zero);
         }
@@ -156,7 +191,7 @@ namespace StoryMaker
 
         void Mouse()
         {
-            bool free = Paused || ended || picking || hud.OverlayOpen;
+            bool free = Paused || ended || picking || hud.OverlayOpen || film != null && film.phase == CameraOperator.Phase.Review;
             var want = free ? CursorLockMode.None : CursorLockMode.Locked;
             if (Cursor.lockState != want) Cursor.lockState = want;
             if (Cursor.visible != free) Cursor.visible = free;
@@ -165,11 +200,63 @@ namespace StoryMaker
         void SetPause(bool on)
         {
             Paused = on;
-            Time.timeScale = on ? 0f : 1f; AudioListener.pause = on;
+            Freeze(on);
             if (!on) { hud.CloseOverlay(); return; }
             hud.Pause(story.title, Bag(), AudioListener.volume, v => { AudioListener.volume = v; PlayerPrefs.SetFloat("volume", v); }, camera.sensitivity, v => { camera.sensitivity = v; PlayerPrefs.SetFloat("look", v); },
-                options.testing, () => SetPause(false), options.restart, options.leave);
+                options.testing, () => SetPause(false), cutscene != null && cutscene.Bool("skip") && !picking ? Skip : (Action)null, options.restart, options.leave);
         }
+
+        static void Freeze(bool on) { Time.timeScale = on ? 0f : 1f; AudioListener.pause = on; }
+
+        // ---- Cutscenes ----
+
+        void IStoryHost.CutsceneStarts(StoryAction a) { cutscene = a; camera.cutsceneBars = a.Bool("bars"); hud.Watching(true); }
+
+        void IStoryHost.CutsceneEnds(StoryAction a)
+        {
+            camera.cutsceneBars = null; camera.Back(skipping ? 0f : a.Num("seconds"));
+            cutscene = null; skipping = false; hud.Watching(film != null);
+        }
+
+        void Skip() { SetPause(false); AudioBank.StopSounds(); skipping = true; skipped = 0f; }
+
+        // ---- Recording a camera ----
+
+        void Film(ObjectView v, bool bars)
+        {
+            if (v?.data.camera == null) { hud.Notice("The camera to record isn't in this scene."); return; }
+            skipping = false;                                                 // skipping is a quick way here, but the take runs at normal speed
+            film = new CameraOperator(v, bars, options.film.last);
+            camera.Film(film); hud.Watching(true); hud.Prompt(null);
+            Freeze(true);
+        }
+
+        static string FilmHelp(bool rolling) => (rolling ? "R to stop" : "R to record") + " · Mouse to look · WASD to move · E / Q for up / down · Scroll to zoom · Shift for fast, C for slow · Esc to " + (rolling ? "cancel" : "leave");
+
+        /// <summary>The recording keys. True when the story shouldn't move on this frame.</summary>
+        bool Filming()
+        {
+            if (Keys.Pause) { options.leave(); return true; }
+            switch (film.phase)
+            {
+                case CameraOperator.Phase.Ready:
+                    if (Keys.Record) { film.Begin(); options.film.last = film.Result; Freeze(false); }
+                    break;
+                case CameraOperator.Phase.Recording:
+                    if (!Keys.Record && !filmedOut && film.time < CameraMoves.MaxSeconds) break;
+                    Freeze(true);
+                    if (film.End()) hud.Review(film.Result.move.seconds, film.Smooth, v => film.Smooth = v, Keep, options.restart, options.leave);
+                    else options.restart();                                     // too short to keep, and the story has already moved
+                    return true;
+                case CameraOperator.Phase.Review:
+                    if (Keys.Record) options.restart();
+                    break;
+            }
+            Mouse();
+            return film.phase != CameraOperator.Phase.Recording;
+        }
+
+        void Keep() { var take = film.Result; options.leave(); options.film.done(take); }
 
         // ---- Trigger areas ----
 
@@ -224,8 +311,15 @@ namespace StoryMaker
         bool picking;
         Person speaking;
 
+        bool Confirm => film != null ? Keys.NextWhileFilming : Keys.Next;
+        bool NextLine => Confirm || Keys.MouseDown(0);
+
+        /// <summary>Whether to drop this line. Skipping stops at a question, because only the player can answer it.</summary>
+        bool SkipLine(DialogueRequest r) { if (r.choices.Count > 0) skipping = false; return skipping; }
+
         IEnumerator IStoryHost.Dialogue(DialogueRequest r)
         {
+            if (SkipLine(r)) yield break;
             talkGrace = 0f;
             var who = Find(r.speakerId, r.context);
             if (speaking != who) EndTalk();
@@ -258,7 +352,8 @@ namespace StoryMaker
                 yield return null;                                  // so the key that started this doesn't also skip it
                 while (shown < length)
                 {
-                    if (Keys.Next || Keys.MouseDown(0)) { shown = length; }
+                    if (SkipLine(r)) yield break;
+                    if (NextLine) { shown = length; }
                     else
                     {
                         shown += dt * 42f; blip -= dt;
@@ -280,7 +375,7 @@ namespace StoryMaker
                     {
                         int step = Keys.UpDown; if (step != 0) hud.Point(hud.Highlight + step);
                         int digit = Keys.Digit(); if (digit >= 0) hud.Pick(digit);
-                        if (picked < 0 && Keys.Next) hud.Pick(hud.Highlight);
+                        if (picked < 0 && Confirm) hud.Pick(hud.Highlight);
                         if (r.timer > 0f) { left -= dt; hud.Timer(Mathf.Max(0f, left / r.timer)); if (left <= 0f && picked < 0) picked = r.choices.Count - 1; }
                         if (picked < 0) yield return null;
                     }
@@ -291,7 +386,7 @@ namespace StoryMaker
                 {
                     hud.ShowNext(true);
                     float left = r.timer;
-                    while (!(Keys.Next || Keys.MouseDown(0))) { if (r.timer > 0f && (left -= dt) <= 0f) break; yield return null; }
+                    while (!NextLine && !skipping) { if (r.timer > 0f && (left -= dt) <= 0f) break; yield return null; }
                 }
             }
             finally
@@ -377,7 +472,8 @@ namespace StoryMaker
 
         void IStoryHost.ShowEnding(string name, string text, string mood)
         {
-            ended = true;
+            if (film != null) { filmedOut = true; return; }
+            ended = true; skipping = false;
             StoryStore.AddEnding(story.id, name);
             var all = ActionCatalog.Endings(story);
             int found = StoryStore.Endings(story.id).FindAll(all.Contains).Count;
@@ -416,7 +512,7 @@ namespace StoryMaker
                 case "title":
                 {
                     string main = runner.Fill(a.Str("title")), sub = runner.Fill(a.Str("sub")); float hold = a.Num("seconds");
-                    for (float t = 0f; t < hold; t += dt) { hud.Title(main, sub, Mathf.Clamp01(Mathf.Min(t / 0.6f, (hold - t) / 0.6f))); yield return null; }
+                    for (float t = 0f; t < hold; t += dt) { hud.Title(main, sub, skipping ? 0f : Mathf.Clamp01(Mathf.Min(t / 0.6f, (hold - t) / 0.6f))); yield return null; }
                     hud.Title(null, null, 0f);
                     break;
                 }
@@ -543,6 +639,21 @@ namespace StoryMaker
                     yield return a.Num("seconds");
                     break;
                 }
+                case "camera_move":
+                {
+                    var v = Thing(a.Str("camera"), c); if (v?.data.camera == null) { Missing(a, "camera"); break; }
+                    if (options.film != null && options.film.step == a.id && film == null)
+                    {
+                        // This is the one being recorded: the author flies it while everything else carries on.
+                        Film(v, camera.cutsceneBars ?? a.Bool("bars"));
+                        while (true) yield return null;
+                    }
+                    var move = v.data.camera.move;
+                    if (move == null) Missing(a, "recorded movement");
+                    camera.Place(v, a.Num("seconds"), a.Bool("bars"), Thing(a.Str("look"), c), Find(a.Str("look"), c), move);
+                    yield return Mathf.Max(a.Num("seconds"), move != null ? move.seconds : 0f);
+                    break;
+                }
                 case "camera_back": camera.Back(a.Num("seconds")); yield return a.Num("seconds"); break;
                 case "shake": camera.Shake(a.Num("strength"), a.Num("seconds")); break;
                 case "fade":
@@ -567,7 +678,7 @@ namespace StoryMaker
                 {
                     Vector3? at = null;
                     if (Spot(a.Str("at"), c, out var from, out _)) at = from + Vector3.up;
-                    AudioBank.Play(a.Str("sound"), a.Num("volume"), a.Num("pitch"), at);
+                    if (!skipping) AudioBank.Play(a.Str("sound"), a.Num("volume"), a.Num("pitch"), at);
                     break;
                 }
                 case "music": scene.env.music = a.Str("music"); AudioBank.Music(a.Str("music"), a.Num("volume"), a.Num("seconds")); break;
@@ -625,7 +736,7 @@ namespace StoryMaker
             switch (style)
             {
                 case "Pop in":
-                    AudioBank.Play("Pop", 0.35f, 1f, v.t.position);
+                    if (!skipping) AudioBank.Play("Pop", 0.35f, 1f, v.t.position);
                     yield return Over(0.4f, k => { float b = k - 1f; v.pop = Mathf.Max(0.001f, 1f + 2.7f * b * b * b + 1.7f * b * b); v.Place(); });
                     v.pop = 1f; v.Place();
                     break;

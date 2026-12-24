@@ -14,6 +14,10 @@ namespace StoryMaker
         IEnumerator Perform(StoryAction action, FlowContext context);
         void ChangeScene(string sceneId, string fade);
         void ShowEnding(string name, string text, string mood);
+        /// <summary>The player only watches from here until <see cref="CutsceneEnds"/>. Not called again for a cutscene inside a cutscene.</summary>
+        void CutsceneStarts(StoryAction cutscene);
+        /// <summary>Not called when the story moves on to another scene halfway, so the last picture stays up while it fades.</summary>
+        void CutsceneEnds(StoryAction cutscene);
         bool IsVisible(string objectId);
         void Notify(string message);
         void ObjectivesChanged();
@@ -93,7 +97,8 @@ namespace StoryMaker
         public bool Ended { get; private set; }
         public bool DialogueOpen { get; private set; }
         public bool controlsLocked;
-        public bool PlayerFrozen => controlsLocked || DialogueOpen || Ended;
+        public bool InCutscene => cutscenes > 0;
+        public bool PlayerFrozen => controlsLocked || InCutscene || DialogueOpen || Ended;
 
         sealed class TriggerState
         {
@@ -113,8 +118,8 @@ namespace StoryMaker
         readonly List<Flow> flows = new List<Flow>();
         readonly Random rng;
         string pendingScene, pendingFade;
-        bool sceneStarted;
-        int depth;
+        bool sceneStarted, leaving;
+        int depth, cutscenes;
 
         public StoryRunner(Story story, IStoryHost host, int seed = 0)
         {
@@ -160,7 +165,8 @@ namespace StoryMaker
             if (pendingScene != null)
             {
                 var id = pendingScene; pendingScene = null;
-                CancelAll();
+                leaving = true;
+                try { CancelAll(); } finally { leaving = false; }
                 host.ChangeScene(id, pendingFade);
                 return;
             }
@@ -306,6 +312,7 @@ namespace StoryMaker
                     if (a.Bool("wait")) while (started.Exists(f => !f.Done)) yield return null;
                     break;
                 }
+                case "cutscene": yield return RunCutscene(a, ctx); break;
                 case "run":
                 {
                     if (!triggers.TryGetValue(a.Str("trigger"), out var t)) break;
@@ -351,6 +358,14 @@ namespace StoryMaker
         {
             foreach (var f in flows) f.stopRequested = true;
             DialogueOpen = false;
+        }
+
+        IEnumerator RunCutscene(StoryAction a, FlowContext ctx)
+        {
+            if (cutscenes++ == 0) host.CutsceneStarts(a);
+            // Also gets here when the sequence is cut off, so a failed step can't leave the player stuck.
+            try { yield return Run(a.then, ctx); }
+            finally { if (--cutscenes == 0 && !leaving) host.CutsceneEnds(a); }
         }
 
         IEnumerator RunDialogue(StoryAction a, FlowContext ctx)

@@ -9,8 +9,8 @@ namespace StoryMaker.UI
     public sealed class PlayHud
     {
         public readonly VisualElement root;
-        readonly VisualElement fade, barTop, barBottom, talk, choices, timer, timerFill, prompt, goals, bag, cross, notices, over;
-        readonly Label speaker, line, next, promptText, subtitle, title, sub;
+        readonly VisualElement fade, barTop, barBottom, talk, choices, timer, timerFill, prompt, goals, bag, cross, notices, film, filmPill, filmHelp, over;
+        readonly Label speaker, line, next, promptText, subtitle, title, sub, filmTime, filmText;
         string full = "";
         List<string> options = new List<string>();
         Action<int> onPick;
@@ -27,8 +27,12 @@ namespace StoryMaker.UI
             promptText = Ui.Text("", "prompt-text"); prompt = Plain("prompt", Plain("key", Ui.Text("E", "key-text")), promptText);
             goals = Plain("goals"); bag = Plain("bag"); cross = Plain("cross"); notices = Plain("notices");
             subtitle = Ui.Text("", "subtitle wrap"); title = Ui.Text("", "title-main"); sub = Ui.Text("", "title-sub");
+            filmTime = Ui.Text("", "film-time"); filmPill = Plain("film-pill", Plain("film-dot"), filmTime);
+            filmText = Ui.Text("", "film-text"); filmHelp = Plain("film-help", filmText);
+            film = Plain("film", filmPill, filmHelp);
             over = Plain("hud-over");
-            root = Plain("screen hud", barTop, barBottom, cross, goals, bag, notices, Plain("prompt-hold", prompt), Plain("subtitle-hold", subtitle), fade, Plain("title-hold", title, sub), talk, over);
+            root = Plain("screen hud", barTop, barBottom, cross, goals, bag, notices, Plain("prompt-hold", prompt), Plain("subtitle-hold", subtitle), fade, Plain("title-hold", title, sub), talk, film, over);
+            Show(film, false);
             HideLine(); Prompt(null); Subtitle(null); Title(null, null, 0); Fade(UnityEngine.Color.clear); Bars(0); Crosshair(false);
         }
 
@@ -125,15 +129,39 @@ namespace StoryMaker.UI
             n.schedule.Execute(() => n.RemoveFromHierarchy()).StartingIn(3000);
         }
 
+        /// <summary>Clears the screen of everything that belongs to playing rather than watching.</summary>
+        public void Watching(bool on) => root.EnableInClassList("watching", on);
+
+        // ---- Recording a camera ----
+
+        /// <param name="time">How long the recording has been running, or null when it isn't.</param>
+        public void Film(string help, float? time)
+        {
+            Show(film, true); Show(filmHelp, true);
+            film.EnableInClassList("rolling", time.HasValue);
+            filmTime.text = time.HasValue ? Clock(time.Value) : "Not recording";
+            filmText.text = help;
+        }
+
+        static string Clock(float s) => (int)s / 60 + ":" + (s % 60f).ToString("00.0", System.Globalization.CultureInfo.InvariantCulture);
+
+        public void Review(float seconds, float smooth, Action<float> setSmooth, Action keep, Action again, Action leave)
+        {
+            Show(filmHelp, false); film.RemoveFromClassList("rolling");
+            filmTime.text = "Your recording, " + Clock(seconds);
+            film.Add(Ui.Box("film-review", Ui.SliderRow("Smoothness", smooth, 0, 1, setSmooth, 0.3f),
+                Ui.Box("button-grid", Ui.Btn("Use it", "check", keep, "primary"), Ui.Btn("Record again (R)", "record", again), Ui.Btn("Throw away", "trash", leave))));
+        }
+
         public bool OverlayOpen => over.childCount > 0;
         public void CloseOverlay() { over.Clear(); over.pickingMode = PickingMode.Ignore; over.RemoveFromClassList("shade-on"); over.RemoveFromClassList("end-shade"); }
 
-        public void Pause(string story, List<(ItemDef item, int count)> items, float volume, Action<float> setVolume, float look, Action<float> setLook, bool testing, Action resume, Action restart, Action leave)
+        public void Pause(string story, List<(ItemDef item, int count)> items, float volume, Action<float> setVolume, float look, Action<float> setLook, bool testing, Action resume, Action skip, Action restart, Action leave)
         {
             CloseOverlay();
             over.pickingMode = PickingMode.Position; over.AddToClassList("shade-on");
             var card = Ui.Box("pause", Ui.Text("Paused", "pause-title"), Ui.Text(story, "dim"),
-                Ui.Btn("Continue", "play", resume, "primary large"), Ui.Btn("Restart story", "loop", restart, "large"), Ui.Btn(testing ? "Back to the editor" : "Leave story", "exit", leave, "large"),
+                Ui.Btn("Continue", "play", resume, "primary large"), skip != null ? Ui.Btn("Skip cutscene", "skip", skip, "large") : null, Ui.Btn("Restart story", "loop", restart, "large"), Ui.Btn(testing ? "Back to the editor" : "Leave story", "exit", leave, "large"),
                 Ui.SliderRow("Volume", volume, 0, 1, setVolume), Ui.SliderRow("Mouse speed", look, 0.2f, 3, setLook, 1));
             if (items.Count > 0)
             {

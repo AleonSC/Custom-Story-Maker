@@ -126,9 +126,9 @@ namespace StoryMaker
 
             var follow = Trigger("Mara points the way", TriggerWhen.OnlyWhenCalled, V(-1, 0.5f, -2), Vector3.one,
                 Do("anim", "who", mara.id, "anim", "Point", "seconds", "3"),
-                Do("camera", "camera", wide.id, "seconds", "1.5", "bars", "yes"),
-                Do("wait", "seconds", "2"),
-                Do("camera_back", "seconds", "1"),
+                Cutscene(
+                    Do("camera", "camera", wide.id, "seconds", "1.5", "bars", "yes"),
+                    Do("wait", "seconds", "2")).With("seconds", "1"),
                 Do("objective", "text", "Find a way into the lighthouse"));
             o.Add(follow);
 

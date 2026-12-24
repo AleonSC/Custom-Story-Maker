@@ -183,7 +183,19 @@ namespace StoryMaker.UI
             body.Add(Ui.Section("Camera shot", "camera", out var s));
             s.Add(Ui.SliderRow("Field of view", o.camera.fov, 15, 100, v => { o.camera.fov = v; Touch("fov"); }, 50));
             s.Add(Ui.Box("button-grid", Ui.Btn("Look through it", "eye", () => host.LookThrough(o.id)), Ui.Btn("Set from my view", "target", () => host.AimFromView(o.id), null, "Moves this camera to where you are looking from now")));
-            s.Add(Ui.Text("Use it with the \"Camera shot\" action.", "dim wrap"));
+            s.Add(Ui.Text("Use it with the \"Camera shot\" step.", "dim wrap"));
+
+            var move = o.camera.move;
+            body.Add(Ui.Section("Recorded movement", "film", out var m));
+            if (move == null)
+            {
+                m.Add(Ui.Text("Fly this camera yourself. How you move, turn and zoom is saved on it.", "dim wrap small-gap"));
+                m.Add(Ui.Btn("Take control and record", "record", () => host.RecordMove(o.id), "wide primary-line"));
+                return;
+            }
+            m.Add(Ui.NumberRow("Length (s)", move.seconds, v => { move.seconds = v; Touch("movelength"); }, 0.1f, 0.1f, CameraMoves.MaxSeconds * 10f, "Longer is slower."));
+            m.Add(Ui.Box("button-grid", Ui.Btn("Watch", "play", () => host.WatchMove(o.id)), Ui.Btn("Record again", "record", () => host.RecordMove(o.id)), Ui.Btn("Remove", "trash", () => model.Edit("remove move", () => o.camera.move = null, Change.Structure), "danger-text")));
+            m.Add(Ui.Text("Use it with the \"Camera move\" step. Moving the camera moves the whole path.", "dim wrap"));
         }
 
         void Sound(SceneObject o, VisualElement body)

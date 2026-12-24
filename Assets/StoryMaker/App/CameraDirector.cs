@@ -16,20 +16,24 @@ namespace StoryMaker
         Shot now, from; float blend = 1f, blendTime = 1f;
         // Placed shot
         ObjectView placed; ObjectView lookAt; Person lookAtPerson;
+        CameraMove move; float moveTime;
+        CameraOperator film;                             // the author is flying the camera, whatever the story says
         // Conversation
         Person speaker, listener; string framing; float release = -1f; Shot talkShot; Mode before;
         float shake, shakeTime, shakeLength = 1f;
         public float Bars { get; private set; }
         bool wantBars;
+        /// <summary>Set by a cutscene, which decides about the bars for every shot inside it.</summary>
+        public bool? cutsceneBars;
 
         const float PlayerFov = 60f;
 
         public CameraDirector(PlaySession session, Camera cam) { this.session = session; this.cam = cam; }
 
-        public bool OnPlayer => mode == Mode.Player;
+        public bool OnPlayer => film == null && mode == Mode.Player;
         public bool Blending => blend < 1f;
         /// <summary>No placed shot is in use, so conversations may frame themselves.</summary>
-        public bool Free => mode == Mode.Player || mode == Mode.Talk && before == Mode.Player;
+        public bool Free => film == null && (mode == Mode.Player || mode == Mode.Talk && before == Mode.Player);
 
         // ---- Orders ----
 
@@ -37,7 +41,7 @@ namespace StoryMaker
         public void Snap(float facing)
         {
             yaw = facing; pitch = 12f; reach = distance;
-            mode = Mode.Player; blend = 1f; release = -1f; wantBars = false; placed = null;
+            mode = Mode.Player; blend = 1f; release = -1f; wantBars = false; placed = null; cutsceneBars = null;
         }
 
         void Begin(Mode m, float seconds)
@@ -46,8 +50,10 @@ namespace StoryMaker
             blendTime = Mathf.Max(0.0001f, seconds); blend = seconds <= 0f ? 1f : 0f;
         }
 
-        public void Place(ObjectView camera, float seconds, bool bars, ObjectView look, Person lookPerson)
+        /// <param name="play">A recorded movement to play, starting now.</param>
+        public void Place(ObjectView camera, float seconds, bool bars, ObjectView look, Person lookPerson, CameraMove play = null)
         {
+            move = play; moveTime = 0f;
             placed = camera; lookAt = look; lookAtPerson = lookPerson; release = -1f;
             wantBars = bars;
             Begin(Mode.Placed, seconds);
@@ -72,12 +78,22 @@ namespace StoryMaker
         /// <summary>The line is over. Waits a moment in case another one follows, so the camera doesn't bounce.</summary>
         public void TalkOver() { if (mode == Mode.Talk) release = 0.25f; }
 
+        /// <summary>Hands the camera to the author.</summary>
+        public void Film(CameraOperator by) { film = by; session.player.person.view.ShadowOnly(false); }
+
         public void Shake(float strength, float seconds) { shake = Mathf.Max(shake, strength); shakeTime = shakeLength = Mathf.Max(0.05f, seconds); }
 
         // ---- Every frame ----
 
         public void Tick(float dt, bool canLook)
         {
+            if (film != null)
+            {
+                film.Tick(dt, sensitivity, canLook, out var at, out var facing, out var view);
+                cam.transform.SetPositionAndRotation(at, facing); cam.fieldOfView = view;
+                Bars = film.bars ? 1f : 0f;
+                return;
+            }
             if (canLook && mode == Mode.Player)
             {
                 var d = Keys.Look(dt) * sensitivity;
@@ -105,7 +121,8 @@ namespace StoryMaker
             }
             cam.transform.SetPositionAndRotation(pos, rot);
             cam.fieldOfView = now.fov;
-            Bars = Mathf.MoveTowards(Bars, wantBars ? 1f : 0f, dt * 2.5f);
+            moveTime += dt;
+            Bars = Mathf.MoveTowards(Bars, cutsceneBars ?? wantBars ? 1f : 0f, dt * 2.5f);
             session.player.person.view.ShadowOnly(session.player.firstPerson && mode == Mode.Player && blend > 0.75f);
         }
 
@@ -129,6 +146,7 @@ namespace StoryMaker
         Shot Placed()
         {
             var s = new Shot { pos = placed.t.position, rot = placed.t.rotation, fov = placed.data.camera != null ? Mathf.Clamp(placed.data.camera.fov, 5f, 120f) : 50f };
+            if (move != null) CameraOperator.At(CameraMoves.At(move, moveTime), placed.t, s.fov, out s.pos, out s.rot, out s.fov);
             Vector3? at = lookAtPerson != null ? lookAtPerson.Eyes : lookAt != null ? lookAt.Eyes : (Vector3?)null;
             if (at.HasValue && (at.Value - s.pos).sqrMagnitude > 0.01f) s.rot = Quaternion.LookRotation(at.Value - s.pos);
             return s;

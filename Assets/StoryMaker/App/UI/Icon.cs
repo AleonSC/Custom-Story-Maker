@@ -15,7 +15,7 @@ namespace StoryMaker.UI
         {
             ["plus"] = "M12 5L12 19M5 12L19 12", ["minus"] = "M5 12L19 12", ["close"] = "M6 6L18 18M18 6L6 18", ["check"] = "M5 13L10 18L19 7",
             ["up"] = "M6 15L12 9L18 15", ["down"] = "M6 9L12 15L18 9", ["right"] = "M9 6L15 12L9 18", ["left"] = "M15 6L9 12L15 18", ["back"] = "M11 5L4 12L11 19M4 12L20 12",
-            ["play"] = "M7 4L20 12L7 20ZF", ["playhere"] = "M9 5L20 12L9 19ZFM4 5L4 19S", ["stop"] = "M6 6L18 6L18 18L6 18ZF", ["pause"] = "M8 5L8 19M16 5L16 19",
+            ["play"] = "M7 4L20 12L7 20ZF", ["playhere"] = "M9 5L20 12L9 19ZFM4 5L4 19S", ["skip"] = "M5 5L15 12L5 19ZFM19 5L19 19S", ["record"] = "O12 12 6.5F", ["stop"] = "M6 6L18 6L18 18L6 18ZF", ["pause"] = "M8 5L8 19M16 5L16 19",
             ["undo"] = "M8 5L4 9L8 13M4 9L14 9Q20 9 20 14.5Q20 19 14 19L10 19", ["redo"] = "M16 5L20 9L16 13M20 9L10 9Q4 9 4 14.5Q4 19 10 19L14 19",
             ["trash"] = "M4 7L20 7M9 7L9 4L15 4L15 7M6 7L7 20L17 20L18 7M10 11L10 16M14 11L14 16", ["copy"] = "M9 9L20 9L20 20L9 20ZM15 9L15 4L4 4L4 15L9 15", ["search"] = "O10 10 6M14.5 14.5L20 20",
             ["cursor"] = "M6 3L6 18L10 14.5L13 21L15.5 20L12.5 13.5L18 13ZF", ["move"] = "M12 3L12 21M3 12L21 12M9 6L12 3L15 6M9 18L12 21L15 18M6 9L3 12L6 15M18 9L21 12L18 15",
