@@ -6,7 +6,7 @@ namespace StoryMaker
     /// <summary>A tiny software renderer for palette pictures. Runs on any thread and needs no camera.</summary>
     public static class Thumbnailer
     {
-        public struct Item { public MeshData mesh; public Xf xf; public Color color; public float glow; }
+        public struct Item { public MeshData mesh; public Xf xf; public Color color; public float glow; public bool skin; }
 
         public static Color32[] Shape(string shape, Color color, int size)
         {
@@ -87,21 +87,21 @@ namespace StoryMaker
         {
             var l = new List<Item>();
             var body = new Xf { rot = Quaternion.identity, scale = Vector3.one * m.scale };
-            foreach (var p in m.parts) l.Add(new Item { mesh = p.mesh, xf = body, color = CharacterCatalog.Color(d, p.slot) });
+            foreach (var p in m.parts) l.Add(new Item { mesh = p.mesh, xf = body, color = CharacterCatalog.Color(d, p.slot), skin = p.slot == "skin" });
             var f = m.face;
             var shape = FaceMeshes.Shape(expression, 0);
             var head = body.Child(new Xf { pos = m.bindPos[(int)Bone.Head], rot = Quaternion.identity, scale = Vector3.one * f.scale });
-            Color Slot(string s) => s[0] == '#' ? Hex.Parse(s) : CharacterCatalog.Color(d, s);
             foreach (int side in new[] { 1, -1 })
             {
                 var flip = new Xf { rot = Quaternion.identity, scale = new Vector3(side, 1, 1) };
                 foreach (var part in FaceMeshes.EyeParts(f))
-                    l.Add(new Item { mesh = part.mesh, xf = head.Child(flip).Child(new Xf { pos = f.eye, rot = FaceMeshes.LidRotation(f, part.group, shape.lids), scale = Vector3.one }), color = Slot(part.slot) });
-                l.Add(new Item { mesh = f.brow, xf = head.Child(flip).Child(new Xf { pos = f.browPos + Vector3.up * shape.browRaise * 0.006f, rot = FaceMeshes.BrowRotation(f, shape.browAngle), scale = Vector3.one }), color = CharacterCatalog.Color(d, "hair") * 0.8f });
+                    l.Add(new Item { mesh = part.mesh, xf = head.Child(flip).Child(new Xf { pos = f.eye, rot = FaceMeshes.LidRotation(f, part.group, shape.lids), scale = Vector3.one }), color = FaceMeshes.Slot(d, part.slot) });
+                l.Add(new Item { mesh = f.brow, xf = head.Child(flip).Child(new Xf { pos = f.browPos + Vector3.up * shape.browRaise * 0.006f, rot = FaceMeshes.BrowRotation(f, shape.browAngle), scale = Vector3.one }), color = FaceMeshes.Slot(d, "brows") });
             }
             var mouth = FaceMeshes.Mouth(f, shape);
             l.Add(new Item { mesh = mouth.lips, xf = head, color = CharacterCatalog.Color(d, "lips") });
-            l.Add(new Item { mesh = mouth.inside, xf = head, color = Hex.Parse("#3A1214") });
+            l.Add(new Item { mesh = mouth.inside, xf = head, color = Hex.Parse(FaceMeshes.Inside) });
+            l.Add(new Item { mesh = mouth.teeth, xf = head, color = Hex.Parse(FaceMeshes.Teeth) });
             foreach (var a in d.parts)
             {
                 int b = (int)Skeleton.FromLabel(a.bone);
@@ -137,14 +137,15 @@ namespace StoryMaker
                 if (clear != (pass == 1)) continue;
                 var it = items[n]; var p = pts[n]; var t = it.mesh.t; var nr = it.mesh.n;
                 var turn = view * it.xf.rot;
-                var shade = new float[p.Length];
+                var shade = new Vector3[p.Length];
+                var col = new Vector3(it.color.r, it.color.g, it.color.b);
                 for (int i = 0; i < p.Length; i++)
                 {
                     var q = (turn * Xf.Div(nr[i], it.xf.scale)).normalized;
                     if (q.z > 0.2f) q = -q;                                    // inside faces
-                    shade[i] = 0.4f + 0.14f * q.y + 0.6f * Mathf.Max(0, Vector3.Dot(q, light)) + it.glow * 0.5f;
+                    var own = col; if (it.skin) { var f = FaceMeshes.Flushed(it.mesh.uv[i].x); own = new Vector3(col.x * f.r, col.y * f.g, col.z * f.b); }
+                    shade[i] = own * (0.4f + 0.14f * q.y + 0.6f * Mathf.Max(0, Vector3.Dot(q, light)) + it.glow * 0.5f);
                 }
-                var col = new Vector3(it.color.r, it.color.g, it.color.b);
                 for (int i = 0; i + 2 < t.Count; i += 3)
                 {
                     Vector3 a = p[t[i]], b = p[t[i + 1]], d = p[t[i + 2]];
@@ -161,7 +162,7 @@ namespace StoryMaker
                             if (wa < 0 || wb < 0 || wd < 0) continue;
                             float z = a.z * wa + b.z * wb + d.z * wd; int o = y * w + x;
                             if (z >= depth[o]) continue;
-                            var tint = col * (shade[t[i]] * wa + shade[t[i + 1]] * wb + shade[t[i + 2]] * wd);
+                            var tint = shade[t[i]] * wa + shade[t[i + 1]] * wb + shade[t[i + 2]] * wd;
                             if (clear && depth[o] < 1e8f) { rgb[o] = Vector3.Lerp(rgb[o], tint, it.color.a); continue; }
                             depth[o] = z;
                             rgb[o] = tint;

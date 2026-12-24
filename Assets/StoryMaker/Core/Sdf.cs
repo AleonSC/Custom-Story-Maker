@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace StoryMaker
 {
-    /// <summary>One soft primitive: a tapered capsule or an ellipsoid.</summary>
+    /// <summary>One soft primitive: a tapered capsule, an ellipsoid, or a loft drawn by its outline.</summary>
     public sealed class Blob
     {
         Vector3 a, ba, invRad, invRad2;
@@ -39,6 +39,48 @@ namespace StoryMaker
             return o;
         }
 
+        // A loft's outline, evenly spaced: how far it reaches to +x, -x, +z and -z.
+        const int Steps = 48;
+        Vector4[] outline; float from, perStep, capLo, capHi, box;
+
+        /// <summary>
+        /// A limb or trunk drawn by its outline. Each row is a height along the shape's own y, then how far it reaches to +x, -x, +z and -z there.
+        /// </summary>
+        /// <param name="square">0 = round sections, 1 = square ones.</param>
+        public static Blob Loft(Vector3 origin, Quaternion turn, float endLow, float endHigh, float square, float[,] rows)
+        {
+            int n = rows.GetLength(0);
+            float lo = rows[0, 0], hi = rows[n - 1, 0], most = 0;
+            var o = new Blob { a = origin, inv = MathX.Inverse(turn), from = lo, perStep = Steps / (hi - lo), capLo = endLow, capHi = endHigh, box = square, outline = new Vector4[Steps + 3] };
+            float Slope(int i, int c) { int p = Math.Max(0, i - 1), q = Math.Min(n - 1, i + 1); return (rows[q, c] - rows[p, c]) / (rows[q, 0] - rows[p, 0]); }
+            for (int s = 0, i = 0; s < Steps + 3; s++)
+            {
+                float y = Mathf.Clamp(lo + (s - 0.5f) / o.perStep, lo, hi);
+                while (i < n - 2 && y > rows[i + 1, 0]) i++;
+                float w = rows[i + 1, 0] - rows[i, 0], t = (y - rows[i, 0]) / w, t2 = t * t, t3 = t2 * t;
+                float At(int c) => Mathf.Max(0.001f, (2 * t3 - 3 * t2 + 1) * rows[i, c] + (t3 - 2 * t2 + t) * w * Slope(i, c) + (3 * t2 - 2 * t3) * rows[i + 1, c] + (t3 - t2) * w * Slope(i + 1, c));
+                var v = o.outline[s] = new Vector4(At(1), At(2), At(3), At(4));
+                most = Mathf.Max(most, Mathf.Max(Mathf.Max(v.x, v.y), Mathf.Max(v.z, v.w)));
+            }
+            o.center = origin + turn * new Vector3(0, (lo + hi) / 2, 0); o.bound = (hi - lo) / 2 + Mathf.Max(most, Mathf.Max(endLow, endHigh));
+            return o;
+        }
+
+        float Outline(Vector3 p)
+        {
+            var q = inv * new Vector3(p.x - a.x, p.y - a.y, p.z - a.z);
+            float u = (q.y - from) * perStep, over = 0;
+            if (u < 0) { over = (q.y - from) / capLo; u = 0; } else if (u > Steps) { over = (u - Steps) / (perStep * capHi); u = Steps; }
+            u += 0.5f; int i = (int)u; if (i > Steps) i = Steps; float f = u - i, w0 = 0.5f * (1 - f) * (1 - f), w2 = 0.5f * f * f, w1 = 1 - w0 - w2;
+            ref Vector4 A = ref outline[i], B = ref outline[i + 1], C = ref outline[Math.Min(i + 2, Steps + 2)];
+            float rx = q.x > 0 ? A.x * w0 + B.x * w1 + C.x * w2 : A.y * w0 + B.y * w1 + C.y * w2, rz = q.z > 0 ? A.z * w0 + B.z * w1 + C.z * w2 : A.w * w0 + B.w * w1 + C.w * w2;
+            float x = q.x / rx, z = q.z / rz, xx = x * x, zz = z * z, sum = xx + zz, k1 = xx / (rx * rx) + zz / (rz * rz);
+            if (box > 0) sum = 0.5f * (sum + Mathf.Sqrt(Mathf.Max(0, sum * sum - 4 * box * xx * zz)));
+            if (over != 0) { sum += over * over; float cap = over < 0 ? capLo : capHi; k1 += over * over / (cap * cap); }
+            float k0 = Mathf.Sqrt(sum); k1 = Mathf.Sqrt(k1);
+            return k1 < 1e-5f ? -Mathf.Min(rx, rz) : k0 * (k0 - 1) / k1;
+        }
+
         /// <summary>Lower bound on the distance, used to skip far-away blobs.</summary>
         public float Bound(Vector3 p)
         {
@@ -50,6 +92,7 @@ namespace StoryMaker
 
         public float Eval(Vector3 p)
         {
+            if (outline != null) return Outline(p);
             if (ellipsoid)
             {
                 var q = new Vector3(p.x - center.x, p.y - center.y, p.z - center.z);
@@ -73,10 +116,13 @@ namespace StoryMaker
     public sealed class BlobGroup
     {
         readonly List<Blob> blobs = new List<Blob>();
+        readonly List<float> soft = new List<float>();         // how each melts in; below zero = cut away
         public float k;
         Vector3 center; float radius = -1f;
         public BlobGroup(float smoothness) { k = smoothness; }
-        public BlobGroup Add(Blob b) { blobs.Add(b); radius = -1f; return this; }
+        public BlobGroup Add(Blob b, float blend = 0) { blobs.Add(b); soft.Add(blend > 0 ? blend : k); radius = -1f; return this; }
+        /// <summary>Takes a shape away from everything added so far.</summary>
+        public BlobGroup Carve(Blob b, float blend) { blobs.Add(b); soft.Add(-blend); return this; }
 
         /// <summary>Call once all blobs are in, so far-away points can skip the whole group.</summary>
         public void Close()
@@ -93,8 +139,10 @@ namespace StoryMaker
             float d = 10f;
             for (int i = 0; i < blobs.Count; i++)
             {
-                if (blobs[i].Bound(p) > d + k) continue;
-                d = Sdf.Union(d, blobs[i].Eval(p), k);
+                float s = soft[i];
+                if (s < 0) { if (blobs[i].Bound(p) < -d - s) d = Sdf.Cut(d, blobs[i].Eval(p), -s); continue; }
+                if (blobs[i].Bound(p) > d + s) continue;
+                d = Sdf.Union(d, blobs[i].Eval(p), s);
             }
             return d;
         }
@@ -107,6 +155,45 @@ namespace StoryMaker
 
         // Half the distance is a safe guess for how short the stretched blobs can read.
         public bool Far(Vector3 p, float d, float blend) => radius > 0 && ((p - center).magnitude - radius) * 0.5f > Mathf.Max(0, d) + blend + 0.02f;
+    }
+
+    /// <summary>Shallow lines drawn on a surface: folds of skin and gaps between muscles, or ridges of bone and tendon.</summary>
+    public sealed class Creases
+    {
+        struct Line { public Vector3 a, ba, mid; public float len2, reach2, sharp, depth; }
+        readonly List<Line> lines = new List<Line>();
+        Vector3 center; float radius;
+        const float Skin = 0.02f;
+
+        /// <param name="depth">In metres. Below zero = a ridge.</param>
+        public Creases Draw(float width, float depth, params Vector3[] points)
+        {
+            for (int i = 0; i + 1 < points.Length; i++)
+            {
+                Vector3 a = points[i], ba = points[i + 1] - a; float reach = ba.magnitude / 2 + width * 3;
+                lines.Add(new Line { a = a, ba = ba, mid = a + ba / 2, len2 = Mathf.Max(1e-8f, ba.sqrMagnitude), reach2 = reach * reach, sharp = 0.5f / (width * width), depth = depth });
+            }
+            center = Vector3.zero; foreach (var l in lines) center += l.mid / lines.Count;
+            radius = 0; foreach (var l in lines) radius = Mathf.Max(radius, (l.mid - center).magnitude + Mathf.Sqrt(l.reach2));
+            return this;
+        }
+
+        /// <summary>The distance <paramref name="d"/> with these lines pressed into the surface. Lines that touch each other don't add up.</summary>
+        public float On(float d, Vector3 p)
+        {
+            if (d > Skin || d < -Skin || (p - center).sqrMagnitude > radius * radius) return d;
+            float down = 0, up = 0;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                var l = lines[i]; float x = p.x - l.mid.x, y = p.y - l.mid.y, z = p.z - l.mid.z;
+                if (x * x + y * y + z * z > l.reach2) continue;
+                x = p.x - l.a.x; y = p.y - l.a.y; z = p.z - l.a.z;
+                float t = Mathf.Clamp01((x * l.ba.x + y * l.ba.y + z * l.ba.z) / l.len2); x -= l.ba.x * t; y -= l.ba.y * t; z -= l.ba.z * t;
+                float h = l.depth * Mathf.Exp(-(x * x + y * y + z * z) * l.sharp);
+                if (h > down) down = h; else if (h < up) up = h;
+            }
+            return d + (down + up) * (1 - Mathf.Abs(d) / Skin);
+        }
     }
 
     public static class Sdf

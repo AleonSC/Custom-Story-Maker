@@ -280,6 +280,41 @@ namespace StoryMaker.Tests
         }
 
         [Test]
+        public void BodiesHaveHumanProportions([Values("Male", "Female")] string body)
+        {
+            var c = body == "Male" ? CharacterCatalog.BaseMale() : CharacterCatalog.BaseFemale(); CharacterCatalog.Undress(c); c.styles["hair"] = "Bald";
+            var m = CharacterBuilder.Build(c); Vector3 At(Bone b) => m.bindPos[(int)b]; var skin = m.parts.Where(p => p.slot == "skin").SelectMany(p => p.mesh.v).ToList();
+            float top = skin.Max(v => v.y), head = m.face.scale * 0.2275f, tall = top - skin.Min(v => v.y);
+            Assert.That(tall / head, Is.InRange(7f, 8f), "heads tall");
+            Assert.That(At(Bone.ThighR).y / top, Is.InRange(0.48f, 0.55f), "legs are about half of the height");
+            float arm = (At(Bone.ForearmR) - At(Bone.UpperArmR)).magnitude + (At(Bone.HandR) - At(Bone.ForearmR)).magnitude, tips = At(Bone.UpperArmR).y - arm - 0.18f;
+            Assert.That(tips, Is.InRange((At(Bone.ThighR).y + 3 * At(Bone.CalfR).y) / 4, At(Bone.ThighR).y), "fingertips reach the thigh");
+            Assert.That(m.face.eye.y / 0.2275f, Is.InRange(0.42f, 0.52f), "eyes halfway up the head");
+            // Both sides match, and nothing is left open.
+            Assert.AreEqual(skin.Max(v => v.x), -skin.Min(v => v.x), 0.004f);
+            foreach (var p in m.parts) Assert.IsTrue(p.mesh.n.TrueForAll(n => Mathf.Abs(n.magnitude - 1) < 0.01f), p.name);
+        }
+
+        [Test]
+        public void EyesOpenAndCloseWithoutGaps([Values("Male", "Female")] string body, [Values(-1f, 0f, 1f)] float size)
+        {
+            var c = body == "Male" ? CharacterCatalog.BaseMale() : CharacterCatalog.BaseFemale(); c.sliders["eyeSize"] = size; c.styles["hair"] = "Bald";
+            var m = CharacterBuilder.Build(c, 1f); var f = m.face; var head = m.parts.Find(p => p.name == "Head").mesh; var at = m.bindPos[(int)Bone.Head] + f.eye * f.scale; float r = f.eyeR * f.scale;
+            // The skin stays behind the eyeball where the lids part, and in front of it right above and below.
+            Assert.IsFalse(head.v.Any(v => { var q = v - at; return q.z > 0 && Mathf.Abs(q.x) < r * 0.6f && Mathf.Abs(q.y) < r * 0.2f && q.magnitude > r * 1.03f && q.magnitude < r * 1.5f; }), "Skin over the eye");
+            Assert.IsTrue(head.v.Any(v => { var q = v - at; return q.z > 0 && Mathf.Abs(q.x) < r * 0.4f && q.y > r * 0.72f && q.y < r * 1.0f && q.magnitude > r * 1.07f; }), "No upper lid");
+            foreach (var (open, seen) in new[] { (1f, true), (0f, false) })
+            {
+                bool Covers(string group, float up)
+                {
+                    var look = MathX.Inverse(FaceMeshes.LidRotation(f, group, open)) * new Vector3(0, Mathf.Sin(up * MathX.Deg), Mathf.Cos(up * MathX.Deg)); return look.z > -0.01f;      // each lid is half a ball
+                }
+                bool any = false; for (float up = -30; up <= 30; up += 2) any |= !Covers("upper", up) && !Covers("lower", up);
+                Assert.AreEqual(seen, any, open > 0 ? "Eye should be open" : "Eye should be shut");
+            }
+        }
+
+        [Test]
         public void ClothesCanAllComeOff()
         {
             var c = CharacterCatalog.BaseFemale();

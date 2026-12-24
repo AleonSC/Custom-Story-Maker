@@ -117,7 +117,7 @@ namespace StoryMaker
         string key, nextKey;
         Body shown, next;
         bool behind;                                    // the design has changed again since "next" was started
-        Mesh lips, inside;
+        Mesh lips, inside, teeth;
         float alpha = 1f;
         bool bodyless;
 
@@ -156,7 +156,7 @@ namespace StoryMaker
             ClearBuilt(); ClearExtras(); ClearHeld(); PutOut();
             foreach (var m in materials.Values) Object.Destroy(m);
             materials.Clear();
-            Object.Destroy(lips); Object.Destroy(inside);
+            Object.Destroy(lips); Object.Destroy(inside); Object.Destroy(teeth);
             Give(key); Give(nextKey); key = nextKey = null;
             if (root != null) Object.Destroy(root.gameObject);
         }
@@ -176,17 +176,11 @@ namespace StoryMaker
         Material Mat(string slot, float smooth, float metallic = 0f)
         {
             var id = slot + "|" + smooth.ToString("0.00") + "|" + metallic.ToString("0.0");
-            if (!materials.TryGetValue(id, out var m)) materials[id] = m = Looks.Plain(null, ColorOf(slot), smooth, metallic, alpha);
+            if (!materials.TryGetValue(id, out var m)) materials[id] = m = Paint(null, slot, smooth, metallic);
             return m;
         }
 
-        Color ColorOf(string slot)
-        {
-            if (slot[0] == '#') return Hex.Parse(slot);
-            if (slot != "brows") return CharacterCatalog.Color(def, slot);
-            var c = CharacterCatalog.Color(def, "hair") * 0.8f; c.a = 1f;
-            return c;
-        }
+        Material Paint(Material old, string slot, float smooth, float metallic) => slot == "skin" ? Looks.Skin(old, FaceMeshes.Slot(def, slot), smooth, metallic, alpha) : Looks.Plain(old, FaceMeshes.Slot(def, slot), smooth, metallic, alpha);
 
         public void SetAlpha(float a) { if (Mathf.Approximately(a, alpha)) return; alpha = a; Recolor(); PaintHeld(); }
 
@@ -205,7 +199,7 @@ namespace StoryMaker
             {
                 var bits = id.Split('|');
                 var old = materials[id];
-                var m = partSurfaces.TryGetValue(id, out var s) ? Looks.Surface(old, s, alpha) : Looks.Plain(old, ColorOf(bits[0]), Val.Num(bits[1]), Val.Num(bits[2]), alpha);
+                var m = partSurfaces.TryGetValue(id, out var s) ? Looks.Surface(old, s, alpha) : Paint(old, bits[0], Val.Num(bits[1]), Val.Num(bits[2]));
                 if (m == old) continue;
                 materials[id] = m;
                 foreach (var r in renderers) if (r != null && ReferenceEquals(r.sharedMaterial, old)) r.sharedMaterial = m;
@@ -276,8 +270,12 @@ namespace StoryMaker
                 browHold.SetParent(holder, false); browHold.localScale = new Vector3(side, 1, 1);
                 browsR.Add(Piece(browHold, "Brow", shown.brow, Mat("brows", 0.2f)).transform);
             }
-            if (lips == null) { lips = new Mesh { name = "Lips", hideFlags = HideFlags.HideAndDontSave }; inside = new Mesh { name = "Mouth", hideFlags = HideFlags.HideAndDontSave }; lips.MarkDynamic(); inside.MarkDynamic(); }
-            Piece(holder, "Lips", lips, Mat("lips", 0.45f)); Piece(holder, "Mouth", inside, Mat("#3A1214", 0.1f));
+            if (lips == null)
+            {
+                Mesh Moving(string name) { var made = new Mesh { name = name, hideFlags = HideFlags.HideAndDontSave }; made.MarkDynamic(); return made; }
+                lips = Moving("Lips"); inside = Moving("Mouth"); teeth = Moving("Teeth");
+            }
+            Piece(holder, "Lips", lips, Mat("lips", 0.45f)); Piece(holder, "Mouth", inside, Mat(FaceMeshes.Inside, 0.1f)); Piece(holder, "Teeth", teeth, Mat(FaceMeshes.Teeth, 0.6f));
             BuildMouth();
             Attachments();
             Pose(0f);
@@ -706,7 +704,7 @@ namespace StoryMaker
         {
             mouthBuilt = face;
             var m = FaceMeshes.Mouth(shown.model.face, face);
-            Looks.Fill(lips, m.lips); Looks.Fill(inside, m.inside);
+            Looks.Fill(lips, m.lips); Looks.Fill(inside, m.inside); Looks.Fill(teeth, m.teeth);
         }
     }
 }

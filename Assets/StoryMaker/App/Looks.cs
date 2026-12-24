@@ -103,6 +103,19 @@ namespace StoryMaker
             return Surface(current, plain, alpha);
         }
 
+        /// <summary>Skin: rosier where the mesh asks for it with its texture coordinate.</summary>
+        public static Material Skin(Material current, Color color, float smooth, float metallic, float alpha = 1f)
+        {
+            if (flush == null)
+            {
+                flush = new Texture2D(32, 2, TextureFormat.RGBA32, false) { name = "Flush", wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+                for (int i = 0; i < 64; i++) flush.SetPixel(i % 32, i / 32, FaceMeshes.Flushed(i % 32 / 31f));
+                flush.Apply();
+            }
+            var m = Plain(current, color, smooth, metallic, alpha); m.SetTexture(BaseMap, flush); return m;
+        }
+        static Texture2D flush;
+
         /// <summary>Unlit colour for editor handles and areas.</summary>
         public static Material Flat(Color color, bool onTop, float shade = 0f)
         {

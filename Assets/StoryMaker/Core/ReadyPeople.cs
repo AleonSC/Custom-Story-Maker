@@ -20,8 +20,8 @@ namespace StoryMaker
                 var d = CharacterCatalog.BaseFemale("Nyx");
                 Look(d, "Bob", "Coat", "Trousers", "Boots", "#C2185B", "#1B1D27", "#23252F", "#111217"); d.colors["lips"] = C("#7A1238"); d.colors["eyes"] = C("#3FE0E8"); d.colors["skin"] = C("#E3B596"); d.nameColor = C("#FF5CB0");
                 d.sliders["height"] = 0.25f; d.sliders["legLength"] = 0.25f; d.sliders["lashes"] = 0.9f; d.sliders["cheeks"] = 0.2f; d.voice = 1.12f;
-                Part(d, "Collar light", "Ring", "Neck", V(0, 0.035f, 0.004f), V(14, 0, 0), V(0.125f, 0.12f, 0.125f), "#29E6F0", 2.2f); d.colors["trim"] = C("#2C3340");
-                Part(d, "Implant", "Rounded cube", "Head", V(0.074f, 0.095f, 0.03f), V(0, 0, 0), V(0.012f, 0.012f, 0.05f), "#29E6F0", 2.4f);
+                Part(d, "Collar light", "Ring", "Neck", V(0, 0.030f, 0.006f), V(12, 0, 0), V(0.112f, 0.010f, 0.112f), "#29E6F0", 2.2f); d.colors["trim"] = C("#2C3340");
+                Part(d, "Implant", "Rounded cube", "Head", V(0.0585f, 0.0800f, 0.0560f), V(0, -38, 0), V(0.008f, 0.007f, 0.024f), "#29E6F0", 2.4f);
                 return d;
             }),
             ("Noodle cook", "Idle", () =>
@@ -29,7 +29,7 @@ namespace StoryMaker
                 var d = CharacterCatalog.BaseMale("Noodle cook");
                 Look(d, "Bun", "T-shirt", "Trousers", "Shoes", "#1D1A1C", "#EDE7DA", "#2B2E38", "#17181C"); d.styles["hat"] = "Headband"; d.colors["hat"] = C("#D92B3A"); d.styles["beard"] = "Goatee"; d.colors["skin"] = C("#C98F63"); d.nameColor = C("#FFB45E");
                 d.sliders["build"] = 0.3f; d.sliders["belly"] = 0.25f;
-                Part(d, "Apron", "Rounded cube", "Hips", V(0, 0.02f, 0.155f), V(-4, 0, 0), V(0.34f, 0.42f, 0.02f), "#B3202E", 0);
+                Part(d, "Apron", "Rounded cube", "Hips", V(0, 0.02f, 0.182f), V(-4, 0, 0), V(0.34f, 0.42f, 0.012f), "#B3202E", 0);
                 return d;
             }),
             ("Bartender", "Idle", () =>

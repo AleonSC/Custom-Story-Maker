@@ -91,7 +91,7 @@ namespace StoryMaker
                     p[Bone.Head] = E(-4 * k, 0, 10 * k); p.hips.y -= 0.004f * k;
                     break;
                 }
-                case "Think": p.Arm(1, 52, -14, 128, -18); p.Arm(-1, 30, -6, 92, -58); p[Bone.Head] = E(8 + 2 * Sin(t), 10 + 4 * Sin(t * 0.7f), 5); break;
+                case "Think": p.Arm(1, 34, 26, 146, -56); p[Bone.HandR] = E(14, -20, 17); p.Arm(-1, 9, 18, 90, -68); p[Bone.HandL] = E(16, -22, 21); p[Bone.Head] = E(8 + 2 * Sin(t), 10 + 4 * Sin(t * 0.7f), 5); break;
                 case "Clap": { float k = Pulse(t, 0.42f); foreach (int s in new[] { -1, 1 }) p.Arm(s, 48, 4, 72, -14 - 26 * (1 - k)); p[Bone.Head].x = 3; break; }
                 case "Cheer":
                 {
@@ -125,8 +125,8 @@ namespace StoryMaker
                 }
                 case "Bow": { float k = Pulse(Mathf.Min(t, 2.2f), 2.2f); p[Bone.Hips] = E(22 * k); p[Bone.Spine] = E(22 * k); p[Bone.Head] = E(14 * k); p.Leg(-1, 22 * k, 0); p.Leg(1, 22 * k, 0); p.Arm(1, 30 * k, -8 * k, 85 * k, -50 * k); break; }
                 case "Salute": p.Arm(1, 26, 74, 134, 20); p[Bone.Chest] = E(-4); break;
-                case "Hands on hips": foreach (int s in new[] { -1, 1 }) p.Arm(s, -22, 46, 92, -30); p[Bone.Chest] = E(-3); break;
-                case "Arms crossed": p.Arm(1, 24, 6, 88, -74); p.Arm(-1, 16, 6, 86, -72); p[Bone.Head].x = 2; break;
+                case "Hands on hips": foreach (int s in new[] { -1, 1 }) { p.Arm(s, -45, 8, 91, -20); p[s < 0 ? Bone.HandL : Bone.HandR] = E(-21, 8 * s, 0); } p[Bone.Chest] = E(-3); break;
+                case "Arms crossed": p.Arm(1, 21, 25, 93, -71); p[Bone.HandR] = E(8, 16, -22); p.Arm(-1, 11, 26, 92, -80); p[Bone.HandL] = E(2, -14, 11); p[Bone.Head].x = 2; break;
                 case "Hands up": foreach (int s in new[] { -1, 1 }) p.Arm(s, 4, 96, 88 + 2 * Sin(t * 3), 88); p[Bone.Head].x = -4; break;
                 case "Reach out": p.Arm(1, 80 + 3 * Sin(t * 2), 2, 12, 0, 12); p[Bone.Chest] = E(8, -10); break;
                 case "Pick up":
@@ -205,10 +205,10 @@ namespace StoryMaker
                     break;
                 }
 
-                case "Sit": p.hips.y = -0.42f; p.Leg(-1, 88, 86, 5); p.Leg(1, 88, 86, 5); p.Arm(-1, 34, 4, 46, -6); p.Arm(1, 34, 4, 46, -6); break;
+                case "Sit": p.hips.y = -0.42f; p.Leg(-1, 88, 86, 5); p.Leg(1, 88, 86, 5); foreach (int s in new[] { -1, 1 }) { p.Arm(s, -16, 35, 68, -73); p[s < 0 ? Bone.HandL : Bone.HandR] = E(41, -21 * s, 27 * s); } break;
                 case "Sit on floor": p.hips.y = -0.86f; p[Bone.Spine] = E(12); p.Leg(-1, 98, 128, 38); p.Leg(1, 98, 128, 38); p.Arm(-1, 38, 14, 34); p.Arm(1, 38, 14, 34); break;
-                case "Kneel": p.hips.y = -0.44f; p.Leg(-1, 88, 92, 0, 0); p.Leg(1, 0, 92, 0, 50); p.Arm(-1, 46, 0, 40); p.Arm(1, 6, 8, 20); p[Bone.Head].x = 10; break;
-                case "Lean": p[Bone.Hips] = E(-9); p[Bone.Head] = E(10); p.Leg(-1, 6, 4, 0); p.Leg(1, 34, 52, 0, 10); p.Arm(1, 24, 6, 88, -74); p.Arm(-1, 16, 6, 86, -72); break;
+                case "Kneel": p.hips.y = -0.44f; p.Leg(-1, 88, 92, 0, 0); p.Leg(1, 0, 92, 0, 50); p.Arm(-1, 4, 32, 51, -60); p[Bone.HandL] = E(28, 21, -24); p.Arm(1, 6, 8, 20); p[Bone.Head].x = 10; break;
+                case "Lean": p[Bone.Hips] = E(-9); p[Bone.Head] = E(10); p.Leg(-1, 6, 4, 0); p.Leg(1, 34, 52, 0, 10); p.Arm(1, 21, 25, 93, -71); p[Bone.HandR] = E(8, 16, -22); p.Arm(-1, 11, 26, 92, -80); p[Bone.HandL] = E(2, -14, 11); break;
                 // The right arm is put exactly where the cigarette needs it afterwards.
                 case Smoking.Standing: case Smoking.Leaning:
                 {
