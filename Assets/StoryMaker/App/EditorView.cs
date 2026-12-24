@@ -169,8 +169,9 @@ namespace StoryMaker
             pivot = v != null ? v.t.position + Vector3.up : Vector3.up;
             yaw = v != null ? v.t.eulerAngles.y + 20f : 20f; pitch = 22f;
             float back = 10f;
-            // A scene that is one furnished building opens from above, showing all of it.
-            if (Tools.seeInside && model.scene.objects.Exists(o => o.kind == ObjKind.Group && string.IsNullOrEmpty(o.parent) && SetPieces.IsRoof(o)) && Extent(model.scene.objects.ConvertAll(o => o.id), out var all))
+            // A scene that is one furnished building opens from above, showing all of it but not the hills far away.
+            var near = model.scene.objects.FindAll(o => { var x = world.Get(o.id); return x != null && (x.t.position - pivot).magnitude < 40f; }).ConvertAll(o => o.id);
+            if (Tools.seeInside && model.scene.objects.Exists(o => o.kind == ObjKind.Group && string.IsNullOrEmpty(o.parent) && SetPieces.IsRoof(o)) && Extent(near, out var all))
             {
                 pivot = all.center; pitch = 52f; back = Mathf.Clamp(all.extents.magnitude * 2f, 10f, 60f);
             }

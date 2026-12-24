@@ -129,6 +129,29 @@ namespace StoryMaker.Tests
         }
 
         [Test]
+        public void SpaceIsBlackAndStarryAtNoon()
+        {
+            var env = StoryFactory.NewScene("Out there", "Moon base").env;
+            var s = SkyLight.At(12, env, SkyLight.Overcast("Storm"), 0);
+            Assert.AreEqual(1, s.stars); Assert.AreEqual(0, s.clouds); Assert.Less(s.zenith.maxColorComponent, 0.05f); Assert.Greater(s.intensity, 1);
+            Assert.Less(env.gravity, 1); CollectionAssert.Contains(SkyLight.Planets, env.planet);
+            // Stories from before there was a space sky open as they were.
+            var old = StoryJson.FromJson<EnvironmentDef>("{\"time\":12}");
+            Assert.AreEqual("Normal", old.sky); Assert.AreEqual(1, old.gravity); Assert.AreEqual(0, SkyLight.At(12, old, 0, 0).stars);
+        }
+
+        [Test]
+        public void SpaceSuitGoesOnOnce([Values("Male", "Female")] string body)
+        {
+            var c = body == "Male" ? CharacterCatalog.BaseMale() : CharacterCatalog.BaseFemale();
+            CharacterCatalog.SpaceSuit(c); int parts = c.parts.Count; CharacterCatalog.SpaceSuit(c);
+            Assert.AreEqual(parts, c.parts.Count);
+            foreach (var p in c.parts) { Assert.IsTrue(ShapeLibrary.Exists(p.shape), p.name); Assert.IsTrue(System.Array.Exists(Skeleton.Labels, l => l.label == p.bone), p.name); }
+            Assert.IsTrue(CharacterBuilder.Build(c, 3f).parts.Exists(p => p.name == "Hat"));
+            CharacterCatalog.Undress(c); Assert.IsEmpty(c.parts);
+        }
+
+        [Test]
         public void AnEmptySceneHasOnlyTheStart()
         {
             Assert.AreEqual(1, StoryFactory.NewScene("Nothing", null).objects.Count);

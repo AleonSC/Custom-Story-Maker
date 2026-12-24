@@ -88,6 +88,7 @@ namespace StoryMaker.UI
             }
             if (tab == "Clothes" && (CharacterCatalog.Wears(d, "top") || CharacterCatalog.Wears(d, "bottom") || CharacterCatalog.Wears(d, "shoes") || CharacterCatalog.Wears(d, "hat")))
                 body.Add(Ui.Btn("Remove all clothes", "close", () => { model.Edit("undress", () => CharacterCatalog.Undress(d)); Refresh(); host.Rebuild(); }, "wide", "Leaves a plain body to dress with shapes"));
+            if (tab == "Clothes") body.Add(Ui.Btn("Put on a space suit", "person", () => { model.Edit("space suit", () => CharacterCatalog.SpaceSuit(d)); Refresh(); host.Rebuild(); }, "wide", "White suit, helmet and life support pack"));
             if (tab == "Parts") { Parts(d); }
             else
             {

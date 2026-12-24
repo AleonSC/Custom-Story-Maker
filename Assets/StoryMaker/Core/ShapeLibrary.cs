@@ -55,6 +55,7 @@ namespace StoryMaker
             Add("Basic", "Rounded cylinder", V(1, 1, 1), 60, () => Lathe(Join(new[] { P(0, -H) }, ArcXY(0.38f, -0.38f, 0.12f, 0.12f, -90, 0, 6), ArcXY(0.38f, 0.38f, 0.12f, 0.12f, 0, 90, 6), new[] { P(0, H) }), 32));
             Add("Basic", "Sliced cylinder", V(1, 0.4f, 1), 35, () => Extrude(Up, Join(new[] { P(0, 0) }, Arc(0, 0, H, 135, 405, 28))));
             Add("Basic", "Low-poly ball", V(1, 1, 1), 1, LowPolyBall);
+            Add("Basic", "Hollow dome", V(2, 1, 2), 60, () => Lathe(Join(ArcXY(0, -H, 0.47f, 0.94f, 90, 0, 14), ArcXY(0, -H, H, 1f, 0, 90, 14)), 32));
             Add("Basic", "Open box", V(1, 0.6f, 1), 1, () => Lathe(new[] { P(0, -H), P(H * 1.41421f, -H), P(H * 1.41421f, H), P(0.44f * 1.41421f, H), P(0.44f * 1.41421f, -0.4f), P(0, -0.4f) }, 4, 45));
             Add("Basic", "Bent pipe", V(1, 1, 0.4f), 50, () => Pipe(a => V(-H + Mathf.Cos(a) * 0.8f, -H + Mathf.Sin(a) * 0.8f, 0), 0, 90, 14, 0.2f, V(1, 1, 2.5f)));
             Add("Basic", "Half ring", V(1, 0.5f, 0.2f), 50, () => Pipe(a => V(Mathf.Cos(a) * 0.4f, -0.25f + Mathf.Sin(a) * 0.4f, 0), 0, 180, 24, 0.1f, V(1, 2, 5)));
@@ -126,6 +127,8 @@ namespace StoryMaker
                 P(0, -H), P(0.22f, -H), P(0.4f, -0.2f), P(H, H), P(0.44f, H), P(0.34f, -0.1f), P(0.18f, -0.36f), P(0, -0.36f) }, 28));
             Add("Decor", "Vase", V(0.4f, 0.8f, 0.4f), 60, () => Lathe(new[] {
                 P(0, -H), P(0.26f, -H), P(0.42f, -0.35f), P(H, -0.12f), P(0.42f, 0.1f), P(0.24f, 0.28f), P(0.22f, 0.38f), P(0.34f, H), P(0.28f, H), P(0.16f, 0.38f), P(0, 0.36f) }, 28));
+            Add("Decor", "Crater", V(4, 0.5f, 4), 50, () => Lathe(new[] {
+                P(0, -H), P(H, -H), P(0.44f, -0.3f), P(0.4f, 0.05f), P(0.37f, 0.38f), P(0.345f, H), P(0.32f, 0.42f), P(0.28f, 0.05f), P(0.22f, -0.22f), P(0.13f, -0.34f), P(0, -0.38f) }, 40));
             Add("Decor", "Rock", V(1.2f, 0.8f, 1), 30, Rock);
             Add("Decor", "Leaf", V(0.5f, 1, 0.05f), 50, () => Extrude(null, LeafPoints()));
             Add("Decor", "Spring", V(0.6f, 1, 0.6f), 180, Spring);

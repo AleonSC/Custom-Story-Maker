@@ -7,7 +7,8 @@ namespace StoryMaker
     public sealed class Surroundings
     {
         static readonly int Zenith = Shader.PropertyToID("_Zenith"), Horizon = Shader.PropertyToID("_Horizon"), Below = Shader.PropertyToID("_Below"), SunColor = Shader.PropertyToID("_SunColor"), CloudColor = Shader.PropertyToID("_CloudColor"),
-            SunDir = Shader.PropertyToID("_SunDir"), MoonDir = Shader.PropertyToID("_MoonDir"), CloudAmount = Shader.PropertyToID("_Clouds"), Stars = Shader.PropertyToID("_Stars"), Drift = Shader.PropertyToID("_Drift"), Flash = Shader.PropertyToID("_Flash");
+            SunDir = Shader.PropertyToID("_SunDir"), MoonDir = Shader.PropertyToID("_MoonDir"), CloudAmount = Shader.PropertyToID("_Clouds"), Stars = Shader.PropertyToID("_Stars"), Drift = Shader.PropertyToID("_Drift"), Flash = Shader.PropertyToID("_Flash"),
+            Space = Shader.PropertyToID("_Space"), Planet = Shader.PropertyToID("_Planet"), PlanetSize = Shader.PropertyToID("_PlanetSize"), PlanetDir = Shader.PropertyToID("_PlanetDir");
 
         readonly Transform root;
         readonly Light sun;
@@ -48,6 +49,7 @@ namespace StoryMaker
         public void Dispose()
         {
             if (RenderSettings.skybox == sky) RenderSettings.skybox = null;
+            if (sounds) Gravity(1f);
             Object.Destroy(sky); Object.Destroy(groundMat); Looks.Return(groundKey);
             if (root != null) Object.Destroy(root.gameObject);
         }
@@ -64,7 +66,7 @@ namespace StoryMaker
                 weather = Effects.Weather(root, e.weather);
             }
             if (instantly) { overcast = SkyLight.Overcast(e.weather); mist = MistOf(e.weather); settled = false; }
-            if (sounds) { AudioBank.Music(e.music, 0.45f, 1.5f); Background(); }
+            if (sounds) { AudioBank.Music(e.music, 0.45f, 1.5f); Background(); Gravity(e.gravity); }
             Light(0f);
         }
 
@@ -90,8 +92,10 @@ namespace StoryMaker
             // A thick slab whose top is at zero, so nothing falls through.
             var s = new Vector3(size, 2f, size);
             ground.transform.localPosition = new Vector3(0, -1f, 0); ground.transform.localScale = s;
-            var key = size.ToString("0.0");
-            if (groundMesh != key) { groundMesh = key; Looks.Return(groundKey); ground.GetComponent<MeshFilter>().sharedMesh = Looks.Fit("Cube", s, 0.5f, out groundKey); }
+            // Craters need room, so moon dust is laid out much larger than grass or gravel.
+            float tile = env.groundPattern == "Moon dust" ? 8f : 0.5f;
+            var key = size.ToString("0.0") + "|" + tile;
+            if (groundMesh != key) { groundMesh = key; Looks.Return(groundKey); ground.GetComponent<MeshFilter>().sharedMesh = Looks.Fit("Cube", s, tile, out groundKey); }
             groundMat = Looks.Surface(groundMat, new SurfaceDef { color = env.groundColor, pattern = env.groundPattern, smooth = env.groundPattern == "Water" ? 0.9f : 0.12f });
             ground.GetComponent<MeshRenderer>().sharedMaterial = groundMat;
         }
@@ -109,6 +113,10 @@ namespace StoryMaker
             hourLength = Mathf.Max(0.01f, seconds); hourTime = 0f;
         }
         public bool HourMoving => hourTime < 1f;
+
+        /// <summary>1 is normal. Things in a story fall a bit faster than in life, which feels better to play.</summary>
+        public static void Gravity(float amount) => Physics.gravity = new Vector3(0, -14f * Mathf.Clamp(amount, 0.05f, 3f), 0);
+        public void ChangeGravity(float amount) { env.gravity = amount; Gravity(amount); }
 
         public void ChangeWeather(string w) { env.weather = w; Set(env, false); }
 
@@ -145,10 +153,13 @@ namespace StoryMaker
             RenderSettings.ambientSkyColor = s.ambientSky + boost; RenderSettings.ambientEquatorColor = s.ambientSide + boost; RenderSettings.ambientGroundColor = s.ambientGround;
             RenderSettings.fogColor = s.fog; RenderSettings.fogDensity = s.fogDensity;
             RenderSettings.reflectionIntensity = Mathf.Lerp(0.35f, 0.85f, s.daylight);
-            sky.SetColor(Zenith, s.zenith); sky.SetColor(Horizon, Color.Lerp(s.horizon, s.fog, Mathf.Clamp01(s.fogDensity * 18f))); sky.SetColor(Below, Color.Lerp(s.below, s.fog, Mathf.Clamp01(0.35f + s.fogDensity * 18f)));
+            sky.SetColor(Zenith, s.zenith); sky.SetColor(Horizon, Color.Lerp(s.horizon, s.fog, Mathf.Clamp01(s.fogDensity * 18f))); sky.SetColor(Below, Color.Lerp(s.below, s.fog, Mathf.Clamp01((env.sky == "Space" ? 0f : 0.35f) + s.fogDensity * 18f)));
             sky.SetColor(SunColor, s.light); sky.SetColor(CloudColor, s.cloud);
             sky.SetVector(SunDir, s.toSun); sky.SetVector(MoonDir, s.toMoon);
             sky.SetFloat(CloudAmount, s.clouds); sky.SetFloat(Stars, s.stars); sky.SetFloat(Drift, drift); sky.SetFloat(Flash, strike);
+            bool space = env.sky == "Space";
+            sky.SetFloat(Space, space ? 1f : 0f); sky.SetFloat(Planet, space ? Mathf.Max(0, System.Array.IndexOf(SkyLight.Planets, env.planet)) : 0f);
+            sky.SetFloat(PlanetSize, Mathf.Clamp(env.planetSize, 1f, 150f) * 0.5f * Mathf.Deg2Rad); sky.SetVector(PlanetDir, SkyLight.Towards(env.planetYaw, env.planetHeight));
 
             // Reflections of the sky are expensive to rebuild, so only do it when the sky has visibly changed.
             probeWait -= dt;

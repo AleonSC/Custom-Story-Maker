@@ -5,7 +5,13 @@ using UnityEngine;
 namespace StoryMaker
 {
     /// <summary>How a new scene starts out when it is made from a ready-made place.</summary>
-    public sealed class PlaceInfo { public string piece; public Vector3 start; public float yaw; public Action<EnvironmentDef> mood; }
+    public sealed class PlaceInfo
+    {
+        public string piece;
+        public Vector3 start; public float yaw;
+        public Action<EnvironmentDef> mood;
+        public string backdrop;     // a set piece of far-off scenery that comes with the new scene
+    }
 
     /// <summary>Whole furnished settings to drop into a scene or to start one from.</summary>
     public static partial class SetPieces

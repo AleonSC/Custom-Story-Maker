@@ -71,7 +71,7 @@ namespace StoryMaker
 
             if (body.isGrounded) { airTime = 0f; if (fall < 0f) fall = -2f; } else airTime += dt;
             if (!frozen && def.canJump && airTime < 0.12f && Keys.Jump) { fall = Mathf.Sqrt(2f * 14f * Mathf.Max(0.05f, def.jumpHeight)); airTime = 1f; view.StopPlaying(); }
-            fall -= 14f * dt; fall = Mathf.Max(fall, -40f);
+            fall += Physics.gravity.y * dt; fall = Mathf.Max(fall, -40f);
             body.Move((speed + Vector3.up * fall) * dt);
             if ((body.collisionFlags & CollisionFlags.Above) != 0 && fall > 0f) fall = 0f;
 

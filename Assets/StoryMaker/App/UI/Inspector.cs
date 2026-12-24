@@ -243,10 +243,22 @@ namespace StoryMaker.UI
             var body = Ui.Scroll("inspect");
             root.Add(body);
             body.Add(Ui.Section("Sky and weather", "sun", out var s));
+            bool space = e.sky == "Space";
+            s.Add(Ui.DropRow("Sky", e.sky, Opt.List(SkyLight.Skies), v => { model.Edit("sky", () => e.sky = v); Refresh(); }));
+            if (space)
+            {
+                s.Add(Ui.DropRow("Planet", e.planet, Opt.List(SkyLight.Planets), v => { model.Edit("planet", () => e.planet = v); Refresh(); }));
+                if (e.planet != "None")
+                {
+                    s.Add(Ui.SliderRow("Planet size", e.planetSize, 2, 140, v => { e.planetSize = v; Touch("planetsize"); }, 24));
+                    s.Add(Ui.SliderRow("Planet direction", e.planetYaw, -180, 180, v => { e.planetYaw = v; Touch("planetyaw"); }));
+                    s.Add(Ui.SliderRow("Planet height", e.planetHeight, -90, 90, v => { e.planetHeight = v; Touch("planetheight"); }));
+                }
+            }
             s.Add(Ui.SliderRow("Time of day", e.time, 0, 24, v => { e.time = v; Touch("time"); }, 14, null, 0.25f));
             s.Add(Ui.SliderRow("Sun direction", e.sunYaw, -180, 180, v => { e.sunYaw = v; Touch("yaw"); }));
             s.Add(Ui.ColorRow("Sky tint", e.skyTint, c => { e.skyTint = c; Touch("sky"); }));
-            s.Add(Ui.SliderRow("Clouds", e.clouds, 0, 1, v => { e.clouds = v; Touch("clouds"); }));
+            if (!space) s.Add(Ui.SliderRow("Clouds", e.clouds, 0, 1, v => { e.clouds = v; Touch("clouds"); }));
             s.Add(Ui.DropRow("Weather", e.weather, Opt.List(ActionCatalog.Weathers), v => { e.weather = v; Touch("weather"); }));
             s.Add(Ui.SliderRow("Fog", e.fog, 0, 1, v => { e.fog = v; Touch("fog"); }, 0));
             s.Add(Ui.ColorRow("Fog colour", e.fogColor, c => { e.fogColor = c; Touch("fogcolor"); }));
@@ -255,6 +267,7 @@ namespace StoryMaker.UI
             g.Add(Ui.DropRow("Pattern", e.groundPattern, Opt.List(TextureGen.Names), v => { e.groundPattern = v; Touch("gpattern"); }));
             g.Add(Ui.ColorRow("Colour", e.groundColor, c => { e.groundColor = c; Touch("gcolor"); }));
             g.Add(Ui.SliderRow("Size (m)", e.groundSize, 10, 400, v => { e.groundSize = v; Touch("gsize"); }));
+            g.Add(Ui.SliderRow("Gravity", e.gravity, 0.05f, 2, v => { e.gravity = v; Touch("gravity"); }, 1));
             body.Add(Ui.Section("Sound", "sound", out var a));
             a.Add(Ui.Field("Music", ArgFields.MusicPicker(host, e.music, SynthAudio.Music, v => { e.music = v; Touch("music"); })));
             a.Add(Ui.Field("Background", ArgFields.MusicPicker(host, e.ambience, SynthAudio.Ambience, v => { e.ambience = v; Touch("ambience"); })));

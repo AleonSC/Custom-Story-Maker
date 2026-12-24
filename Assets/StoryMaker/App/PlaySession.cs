@@ -553,6 +553,7 @@ namespace StoryMaker
                 }
 
                 case "time": world.around.ChangeHour(a.Num("hour"), a.Num("seconds")); while (world.around.HourMoving) yield return null; break;
+                case "gravity": world.around.ChangeGravity(a.Num("amount")); break;
                 case "weather": world.around.ChangeWeather(a.Str("weather")); break;
                 case "light":
                 {

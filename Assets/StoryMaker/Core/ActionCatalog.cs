@@ -170,6 +170,7 @@ namespace StoryMaker
             // ---- World ----
             l.Add(D("World", "time", "Time of day", "Time: {hour}:00", "", Num("hour", "Hour", 20, 0, 24), Num("seconds", "Seconds", 3, 0, 60), Wait(false)));
             l.Add(D("World", "weather", "Weather", "Weather: {weather}", "", Opt("weather", "Weather", Weathers)));
+            l.Add(D("World", "gravity", "Gravity", "Gravity: {amount}", "1 is normal. Less makes jumps higher and falls slower.", Num("amount", "Gravity", 1, 0.05f, 3)));
             l.Add(D("World", "light", "Change light", "Light {light}", "",
                 A(ArgKind.Light, "light", "Light"), Num("intensity", "Brightness (0 = off)", 3, 0, 20), A(ArgKind.Color, "color", "Colour", "#FFDBA6"), Num("seconds", "Seconds", 0.3f, 0, 20)));
             l.Add(D("World", "sound", "Play sound", "Sound: {sound}", "", A(ArgKind.Sound, "sound", "Sound", "Chime"), Num("volume", "Volume", 0.8f, 0, 1), Num("pitch", "Pitch", 1, 0.3f, 3), A(ArgKind.Place, "at", "From (optional)")));

@@ -12,7 +12,7 @@ namespace StoryMaker
         {
             "Chime", "Success", "Fail", "Pop", "Click", "Door open", "Door close", "Knock", "Footstep", "Thud", "Explosion", "Whoosh", "Magic", "Alarm", "Bell", "Heartbeat", "Scare", "Laser", "Coin", "Glass break", "Thunder", "Phone ring"
         };
-        public static readonly string[] Ambience = { "Birds", "Wind", "Rain", "Ocean", "Crickets", "Fireplace", "Room hum", "City" };
+        public static readonly string[] Ambience = { "Birds", "Wind", "Rain", "Ocean", "Crickets", "Fireplace", "Room hum", "City", "Spaceship", "Deep space" };
         public static readonly string[] Music = { "Calm", "Happy", "Sad", "Tense", "Mystery", "Adventure", "Lullaby", "Battle" };
 
         const float Tau = 2 * Mathf.PI;
@@ -136,6 +136,18 @@ namespace StoryMaker
                     Chirps(120, at => { float v = 0.1f + 0.4f * (float)r.NextDouble() * (float)r.NextDouble(); for (int i = 0; i < 400; i++) d[at + i] += v * N() * Mathf.Exp(-i / 45f); });
                     break;
                 case "Room hum": for (int i = 0; i < d.Length; i++) { float t = i / (float)Rate; d[i] = 0.06f * Mathf.Sin(Tau * 60 * t) + 0.04f * Mathf.Sin(Tau * 120 * t) + 0.015f * Mathf.Sin(Tau * 180 * t); } Noise(300, t => 0.4f); break;
+                case "Spaceship":
+                    // Engines a long way off, air vents, and now and then a computer.
+                    for (int i = 0; i < d.Length; i++) { float t = i / (float)Rate; d[i] = 0.1f * Mathf.Sin(Tau * 45 * t) * (0.8f + 0.2f * Mathf.Sin(t * 1.1f)) + 0.05f * Mathf.Sin(Tau * 90.4f * t) + 0.02f * Mathf.Sin(Tau * 181 * t); }
+                    Noise(520, t => 0.5f + 0.1f * Mathf.Sin(t * 0.9f));
+                    Chirps(4, at => { float f = 900 + 220 * r.Next(4); int n = 1 + r.Next(3); for (int k = 0; k < n; k++) for (int i = 0; i < Rate / 14; i++) d[at + k * Rate / 8 + i] += 0.018f * Mathf.Sin(Tau * f * (k == 1 ? 1.25f : 1) * i / Rate) * Mathf.Sin(Mathf.PI * i / (Rate / 14f)); });
+                    break;
+                case "Deep space":
+                    // A slow chord with nothing else in it.
+                    foreach (var (f, v, s) in new[] { (55f, 0.12f, 0.6f), (82.5f, 0.07f, 0.83f), (110.3f, 0.05f, 0.47f), (164.8f, 0.025f, 1.1f), (220.6f, 0.012f, 0.71f) })
+                        for (int i = 0; i < d.Length; i++) { float t = i / (float)Rate; d[i] += v * Mathf.Sin(Tau * f * t) * (0.6f + 0.4f * Mathf.Sin(t * s + f)); }
+                    Noise(130, t => 1.2f + 0.6f * Mathf.Sin(t * 0.6f));
+                    break;
                 case "City":
                     Noise(240, t => 3f + 0.8f * Mathf.Sin(t * 0.7f));
                     Chirps(4, at => { float f = 330 + 90 * r.Next(3); for (int i = 0; i < Rate / 3; i++) d[at + i] += 0.03f * Clip(3 * Mathf.Sin(Tau * f * i / Rate)) * Mathf.Sin(Mathf.PI * i / (Rate / 3f)); });

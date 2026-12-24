@@ -61,7 +61,7 @@ namespace StoryMaker.UI
         {
             if (s.problem != null)
                 return Ui.Box("story-card", Ui.Box("story-pic broken", new Icon("warn", 30)), Ui.Box("story-words", Ui.Text(s.title, "story-title"), Ui.Text("Can't be opened: " + s.problem, "dim wrap")));
-            var pic = Ui.Box("story-pic " + Sky(s.story.StartScene.env.time));
+            var pic = Ui.Box("story-pic " + Sky(s.story.StartScene.env));
             var view = Ui.Box("story-view"); view.pickingMode = PickingMode.Ignore; pic.Add(view);
             Pictures.Fill(view, "story:" + s.id + s.modified, 256, () => Thumbnailer.Scene(s.story.StartScene, 256));
             Ui.OnClick(pic, () => host.Edit(s));
@@ -74,6 +74,7 @@ namespace StoryMaker.UI
                 Ui.Box("story-actions", Ui.Btn("Play", "play", () => host.Play(s), "primary"), Ui.Btn("Edit", "edit", () => host.Edit(s)), Ui.Gap(), more)));
         }
 
+        static string Sky(EnvironmentDef e) => Sky(e.sky == "Space" ? 0 : e.time);
         static string Sky(float hour) => hour < 5.5f || hour > 20.5f ? "night" : hour < 8 || hour > 17 ? "dusk" : "day";
     }
 }

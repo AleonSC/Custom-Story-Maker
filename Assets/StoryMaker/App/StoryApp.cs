@@ -32,7 +32,7 @@ namespace StoryMaker
         void Awake()
         {
             Application.targetFrameRate = -1; Application.runInBackground = true;
-            Physics.gravity = new Vector3(0, -14f, 0);
+            Surroundings.Gravity(1f);
             cam = Camera.main;
             if (cam == null) { cam = new GameObject("Main Camera") { tag = "MainCamera" }.AddComponent<Camera>(); cam.gameObject.AddComponent<AudioListener>(); }
             cam.nearClipPlane = 0.06f; cam.farClipPlane = 900f; cam.clearFlags = CameraClearFlags.Skybox; cam.cullingMask = ~0;

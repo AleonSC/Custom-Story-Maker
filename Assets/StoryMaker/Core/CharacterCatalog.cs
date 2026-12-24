@@ -38,7 +38,7 @@ namespace StoryMaker
             St("Clothes", "top", "Top", "top", "T-shirt", "Long sleeve", "Tank top", "Hoodie", "Jacket", "Coat", "Dress", "Robe", "None"),
             St("Clothes", "bottom", "Bottoms", "bottom", "Trousers", "Shorts", "Skirt", "Long skirt", "None"),
             St("Clothes", "shoes", "Shoes", "shoes", "Shoes", "Boots", "Barefoot"),
-            St("Clothes", "hat", "Hat", "hat", "None", "Cap", "Beanie", "Top hat", "Cowboy hat", "Witch hat", "Crown", "Headband"),
+            St("Clothes", "hat", "Hat", "hat", "None", "Cap", "Beanie", "Top hat", "Cowboy hat", "Witch hat", "Crown", "Headband", "Space helmet"),
             St("Clothes", "glasses", "Glasses", "glasses", "None", "Glasses", "Sunglasses", "Eyepatch"),
         };
 
@@ -79,7 +79,31 @@ namespace StoryMaker
         }
 
         /// <summary>Takes everything off, leaving the plain body to dress with shapes.</summary>
-        public static void Undress(CharacterDef c) { c.styles["top"] = c.styles["bottom"] = c.styles["hat"] = "None"; c.styles["shoes"] = "Barefoot"; }
+        public static void Undress(CharacterDef c) { c.styles["top"] = c.styles["bottom"] = c.styles["hat"] = "None"; c.styles["shoes"] = "Barefoot"; TakeOffPack(c); }
+
+        const string SuitPart = "Space suit ";
+        static void TakeOffPack(CharacterDef c) => c.parts.RemoveAll(p => p.name.StartsWith(SuitPart));
+
+        /// <summary>A white suit, boots and helmet, with a life support pack made of shapes.</summary>
+        public static void SpaceSuit(CharacterDef c)
+        {
+            c.styles["top"] = "Long sleeve"; c.styles["bottom"] = "Trousers"; c.styles["shoes"] = "Boots"; c.styles["hat"] = "Space helmet"; c.styles["glasses"] = "None";
+            c.colors["top"] = c.colors["bottom"] = Hex.Parse("#E8EAEC"); c.colors["trim"] = Hex.Parse("#E8803A"); c.colors["shoes"] = Hex.Parse("#6F777F"); c.colors["hat"] = Hex.Parse("#F2F4F6");
+            c.sliders["fit"] = 1;
+            TakeOffPack(c);
+            void Add(string name, string shape, string bone, Vector3 pos, Vector3 size, string color, float glow = 0, bool mirror = false, Vector3 rot = default)
+            {
+                var a = new AttachmentDef { name = SuitPart + name, shape = shape, bone = bone, pos = pos, scale = size, rot = rot, mirror = mirror };
+                a.surface.color = Hex.Parse(color); a.surface.glow = glow; a.surface.smooth = 0.5f; c.parts.Add(a);
+            }
+            Add("pack", "Rounded cube", "Chest", new Vector3(0, 0.04f, -0.21f), new Vector3(0.34f, 0.48f, 0.17f), "#D5DADF");
+            Add("pack stripe", "Cube", "Chest", new Vector3(0, 0.15f, -0.297f), new Vector3(0.26f, 0.03f, 0.006f), "#E8803A");
+            Add("chest unit", "Rounded cube", "Chest", new Vector3(0, 0.02f, 0.15f), new Vector3(0.18f, 0.11f, 0.06f), "#8A939C");
+            Add("glove", "Capsule", "Left hand", new Vector3(0, -0.075f, 0.005f), new Vector3(0.105f, 0.21f, 0.12f), "#6F777F", 0, true);
+            Add("arm band", "Cylinder", "Left upper arm", new Vector3(0, -0.12f, 0), new Vector3(0.135f, 0.03f, 0.135f), "#E8803A", 0, true);
+            Add("light", "Cube", "Chest", new Vector3(0.045f, 0.035f, 0.183f), new Vector3(0.03f, 0.02f, 0.006f), "#5FD7F0", 1.6f);
+            Add("warning light", "Cube", "Chest", new Vector3(-0.045f, 0.035f, 0.183f), new Vector3(0.03f, 0.02f, 0.006f), "#E8463A", 1.6f);
+        }
 
         public static Color Color(CharacterDef c, string key) => c.colors.TryGetValue(key, out var v) ? v : DefaultColor(key);
 

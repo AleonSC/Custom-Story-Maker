@@ -75,6 +75,11 @@ namespace StoryMaker
         public float groundSize = 120f;
         public string music = "";
         public string ambience = "";
+        public string sky = "Normal";     // one of SkyLight.Skies
+        public string planet = "None";    // one of SkyLight.Planets, seen in a space sky
+        public float planetSize = 24f;    // degrees across
+        public float planetYaw = 180f, planetHeight = 25f;
+        public float gravity = 1f;        // 1 is normal, the moon is about a quarter
     }
 
     public sealed class SceneObject

@@ -9,6 +9,9 @@ namespace StoryMaker
         public Color light, zenith, horizon, below, ambientSky, ambientSide, ambientGround, fog, cloud;
         public float intensity, stars, clouds, fogDensity, daylight;
 
+        public static readonly string[] Skies = { "Normal", "Space" };
+        public static readonly string[] Planets = { "None", "Earth", "Moon", "Mars", "Gas giant", "Ringed planet" };
+
         static Color C(string hex) => Hex.Parse(hex);
         static Color L(Color a, Color b, float t) { t = Mathf.Clamp01(t); return new Color(MathX.Lerp(a.r, b.r, t), MathX.Lerp(a.g, b.g, t), MathX.Lerp(a.b, b.b, t), 1); }
         static Color Mix(Color a, Color b) => new Color(a.r * b.r, a.g * b.g, a.b * b.b, 1);
@@ -20,10 +23,27 @@ namespace StoryMaker
             switch (weather) { case "Rain": return 0.75f; case "Storm": return 1f; case "Snow": return 0.6f; case "Fog": return 0.7f; default: return 0f; }
         }
 
+        /// <summary>The way to a point on the sky, <paramref name="height"/> degrees above the horizon.</summary>
+        public static Vector3 Towards(float yaw, float height) => Direction(height, yaw);
+
+        /// <summary>No air: a black sky, hard white sunlight and no weather. With no ground either, the sun can shine from below.</summary>
+        static SkyLight InSpace(float elevation, float azimuth, EnvironmentDef env, float mist)
+        {
+            bool up = elevation > -2.5f || !env.ground; float sun = env.ground ? MathX.Smooth(-2.5f, 3f, elevation) : 1f;
+            var s = new SkyLight { daylight = 0, stars = 1, clouds = 0, toSun = Direction(elevation, azimuth), toMoon = Vector3.down };
+            s.zenith = s.horizon = s.below = Mix(C("#020308"), env.skyTint); s.cloud = Color.black;
+            s.ambientSky = Mix(C("#454C5C"), env.skyTint); s.ambientSide = Mix(C("#414651"), env.skyTint); s.ambientGround = C("#38383C");
+            s.light = up ? C("#FFF8EC") : C("#8FA6D8"); s.intensity = up ? 0.15f + 1.45f * sun : 0.15f;
+            s.lightDir = up ? -Direction(env.ground ? Mathf.Max(elevation, 5f) : elevation, azimuth) : -Direction(40f, env.planetYaw);
+            s.fog = L(Color.black, env.fogColor, env.fog); s.fogDensity = env.fog * env.fog * 0.11f + mist;
+            return s;
+        }
+
         public static SkyLight At(float hour, EnvironmentDef env, float overcast, float mist)
         {
             hour = Mathf.Repeat(hour, 24f);
             float elevation = 62f * Mathf.Sin(Mathf.PI * (hour - 6f) / 12f) + 8f, azimuth = env.sunYaw + 180f + (hour - 12f) * 9f;
+            if (env.sky == "Space") return InSpace(elevation, azimuth, env, mist);
             float day = MathX.Smooth(-7f, 14f, elevation), dusk = Mathf.Exp(-(elevation - 2f) * (elevation - 2f) / 90f);
             var s = new SkyLight { daylight = day };
             s.toSun = Direction(elevation, azimuth);

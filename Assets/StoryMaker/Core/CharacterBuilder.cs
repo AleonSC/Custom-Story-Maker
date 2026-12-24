@@ -753,6 +753,16 @@ namespace StoryMaker
                         return Mathf.Max(Mathf.Abs(Oval(q, 0.006f)) - 0.0055f, Mathf.Max(baseY - q.y, q.y - baseY - tooth));
                     };
                     smooth = 0.75f; metal = 0.6f; hi.y = 0.28f; cell = 0.0065f; break;
+                case "Space helmet":
+                    // A round shell, open at the face, with a thick rim and a collar that locks onto the suit.
+                    f = q =>
+                    {
+                        float ball = (q - V(0, 0.118f, -0.004f)).magnitude - 0.162f, face = (Mathf.Pow(Mathf.Pow(Mathf.Abs(q.x) / 0.108f, 3) + Mathf.Pow(Mathf.Abs(q.y - 0.112f) / 0.083f, 3), 1 / 3f) - 1) * 0.08f;
+                        float d = Mathf.Max(Mathf.Max(Mathf.Abs(ball) - 0.0065f, -0.03f - q.y), Mathf.Min(q.z, -face));
+                        if (q.z > 0) d = Sdf.Union(d, V(face, ball, 0).magnitude - 0.0095f, 0.004f);
+                        return Sdf.Union(d, V(V(q.x, 0, q.z + 0.006f).magnitude - 0.108f, (q.y + 0.036f) * 0.8f, 0).magnitude - 0.019f, 0.006f);
+                    };
+                    lo = V(-0.185f, -0.075f, -0.185f); hi = V(0.185f, 0.3f, 0.185f); smooth = 0.75f; break;
                 default: // Headband
                     f = q0 => { var q = Tilt(q0); return Mathf.Max(Mathf.Abs(Dome(q, 0.001f)) - 0.005f, Mathf.Abs(q.y - baseY - 0.012f) - 0.011f); };
                     hi.y = 0.22f; break;

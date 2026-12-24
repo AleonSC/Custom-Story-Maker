@@ -16,7 +16,7 @@ namespace StoryMaker
         public static readonly string[] Names =
         {
             "Plain", "Grass", "Dirt", "Sand", "Snow", "Stone", "Cobblestone", "Bricks", "Concrete", "Plaster", "Planks", "Wood", "Bark", "Shingles", "Tiles",
-            "Checker", "Metal", "Fabric", "Carpet", "Stripes", "Dots", "Leaves", "Water", "Marble"
+            "Checker", "Metal", "Fabric", "Carpet", "Stripes", "Dots", "Leaves", "Water", "Marble", "Moon dust", "Hull panels"
         };
 
         const int Size = 256;
@@ -95,6 +95,32 @@ namespace StoryMaker
                 case "Leaves": { Cells(u, v, 11, 171, out float edge, out float id); float m = MathX.Smooth(0, 0.3f, edge); bump = 6; return (0.36f + 0.34f * id + 0.32f * m, m * 0.7f + id * 0.3f, Color.Lerp(new Color(0.9f, 1, 0.8f), new Color(1, 0.96f, 0.72f), id)); }
                 case "Water": { float a = Fbm(u, v, 5, 3, 181), b = Mathf.Abs(Fbm(u, v, 7, 2, 182) - 0.5f) * 2; bump = 5; return (0.8f + 0.22f * a, a + b * 0.3f, w); }
                 case "Marble": { float a = Fbm(u, v, 4, 5, 191), vein = Mathf.Abs(Mathf.Sin((u + v + a * 1.6f) * 2 * Mathf.PI)); bump = 0.3f; return (0.72f + 0.28f * Mathf.Pow(vein, 0.35f), 0, w); }
+                case "Moon dust":
+                {
+                    // Craters of three sizes: a dark bowl inside a raised, brighter rim.
+                    float a = Fbm(u, v, 5, 5, 201), g = MathX.TileNoise(u * 128, v * 128, 128, 202), h = 0, shade = 0;
+                    foreach (var (n, seed, deep) in new[] { (3, 211, 1f), (7, 212, 0.6f), (15, 213, 0.35f) })
+                    {
+                        float x = u * n, y = v * n; int ix = Mathf.FloorToInt(x), iy = Mathf.FloorToInt(y);
+                        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++)
+                        {
+                            int cx = MathX.Mod(ix + i, n), cy = MathX.Mod(iy + j, n); float r = 0.12f + 0.26f * MathX.Hash01(cx + seed, cy + 31);
+                            if (MathX.Hash01(cx, cy + seed * 2) < 0.45f) continue;
+                            float px = ix + i + 0.5f + 0.4f * (MathX.Hash01(cx + seed, cy) - 0.5f), py = iy + j + 0.5f + 0.4f * (MathX.Hash01(cx, cy + seed) - 0.5f);
+                            float d = Mathf.Sqrt((px - x) * (px - x) + (py - y) * (py - y)) / r, bowl = MathX.Smooth(1f, 0.35f, d), rim = Mathf.Exp(-(d - 1.05f) * (d - 1.05f) * 28);
+                            h += deep * r * 2.2f * (0.5f * rim - bowl); shade += deep * (0.09f * rim - 0.13f * bowl);
+                        }
+                    }
+                    bump = 5; return (0.66f + 0.24f * a + 0.06f * g + shade, 0.35f * a + 0.05f * g + h, w);
+                }
+                case "Hull panels":
+                {
+                    // Large plates with a few split in two, thin dark gaps and small fixings in the corners.
+                    float x = u * 2, y = v * 2; int cx = MathX.Mod(Mathf.FloorToInt(x), 2), cy = MathX.Mod(Mathf.FloorToInt(y), 2); float fx = Frac(x), fy = Frac(y), id = MathX.Hash01(cx + 221, cy + 7);
+                    bool split = (cx + cy) % 2 == 0; if (split) { id = MathX.Hash01(cx + 5, cy + (fy < 0.5f ? 222 : 223)); fy = Frac(fy * 2); }
+                    float ex = Mathf.Min(fx, 1 - fx), ey = Mathf.Min(fy, 1 - fy) * (split ? 0.5f : 1), gap = MathX.Smooth(0.008f, 0.022f, Mathf.Min(ex, ey)), rx = ex - 0.07f, ry = ey - 0.07f, dot = MathX.Smooth(0.02f, 0.012f, Mathf.Sqrt(rx * rx + ry * ry));
+                    bump = 4; return (Mathf.Lerp(0.5f, 0.9f + 0.09f * id, gap) - 0.22f * dot, gap * 0.6f - dot * 0.3f, w);
+                }
                 default: bump = 0; return (1, 0, w);
             }
         }

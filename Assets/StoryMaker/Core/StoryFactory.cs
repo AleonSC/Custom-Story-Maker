@@ -41,6 +41,7 @@ namespace StoryMaker
             // The shell goes last, so the object list opens with the things worth moving.
             var walls = sc.objects.FindAll(o => o == shell || o.parent == shell.id);
             sc.objects.RemoveAll(walls.Contains); sc.objects.AddRange(walls);
+            if (p.backdrop != null) SetPieces.AddTo(sc.objects, p.backdrop, Vector3.zero);
             return sc;
         }
 
