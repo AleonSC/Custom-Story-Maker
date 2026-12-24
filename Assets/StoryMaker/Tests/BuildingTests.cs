@@ -296,6 +296,19 @@ namespace StoryMaker.Tests
         }
 
         [Test]
+        public void HerOutlineFollowsTheAnatomicalFigure()
+        {
+            var c = CharacterCatalog.BaseFemale(); CharacterCatalog.Undress(c); c.styles["hair"] = "Bald";
+            var m = CharacterBuilder.Build(c); var skin = m.parts.Where(p => p.slot == "skin").SelectMany(p => p.mesh.v).ToList(); float tall = skin.Max(v => v.y);
+            // Half the width at a height, both as a share of how tall the figure is.
+            foreach (var (name, at, half) in new[] { ("neck", 0.862f, 0.030f), ("ribs", 0.690f, 0.076f), ("waist", 0.636f, 0.067f), ("top of the hips", 0.585f, 0.085f), ("hips", 0.480f, 0.105f), ("calf", 0.190f, 0.089f) })
+            {
+                float wide = skin.Where(v => Mathf.Abs(v.y / tall - at) < 0.004f && Mathf.Abs(v.x) < tall * 0.125f).Max(v => v.x) / tall;
+                Assert.AreEqual(half, wide, 0.006f, name);
+            }
+        }
+
+        [Test]
         public void EyesOpenAndCloseWithoutGaps([Values("Male", "Female")] string body, [Values(-1f, 0f, 1f)] float size)
         {
             var c = body == "Male" ? CharacterCatalog.BaseMale() : CharacterCatalog.BaseFemale(); c.sliders["eyeSize"] = size; c.styles["hair"] = "Bald";

@@ -160,18 +160,23 @@ namespace StoryMaker
     /// <summary>Shallow lines drawn on a surface: folds of skin and gaps between muscles, or ridges of bone and tendon.</summary>
     public sealed class Creases
     {
-        struct Line { public Vector3 a, ba, mid; public float len2, reach2, sharp, depth; }
+        struct Line { public Vector3 a, ba, mid; public float len2, reach2, sharp, depth, more; }
         readonly List<Line> lines = new List<Line>();
         Vector3 center; float radius;
         const float Skin = 0.02f;
 
         /// <param name="depth">In metres. Below zero = a ridge.</param>
-        public Creases Draw(float width, float depth, params Vector3[] points)
+        public Creases Draw(float width, float depth, params Vector3[] points) => Add(width, depth, false, points);
+        /// <summary>A line that rises out of nothing and fades away again.</summary>
+        public Creases Fade(float width, float depth, params Vector3[] points) => Add(width, depth, true, points);
+
+        Creases Add(float width, float depth, bool fade, Vector3[] points)
         {
+            float At(int i) { float u = i / (points.Length - 1f); return fade ? depth * MathX.Smooth(0, 0.3f, Mathf.Min(u, 1 - u)) : depth; }
             for (int i = 0; i + 1 < points.Length; i++)
             {
                 Vector3 a = points[i], ba = points[i + 1] - a; float reach = ba.magnitude / 2 + width * 3;
-                lines.Add(new Line { a = a, ba = ba, mid = a + ba / 2, len2 = Mathf.Max(1e-8f, ba.sqrMagnitude), reach2 = reach * reach, sharp = 0.5f / (width * width), depth = depth });
+                lines.Add(new Line { a = a, ba = ba, mid = a + ba / 2, len2 = Mathf.Max(1e-8f, ba.sqrMagnitude), reach2 = reach * reach, sharp = 0.5f / (width * width), depth = At(i), more = At(i + 1) - At(i) });
             }
             center = Vector3.zero; foreach (var l in lines) center += l.mid / lines.Count;
             radius = 0; foreach (var l in lines) radius = Mathf.Max(radius, (l.mid - center).magnitude + Mathf.Sqrt(l.reach2));
@@ -189,7 +194,7 @@ namespace StoryMaker
                 if (x * x + y * y + z * z > l.reach2) continue;
                 x = p.x - l.a.x; y = p.y - l.a.y; z = p.z - l.a.z;
                 float t = Mathf.Clamp01((x * l.ba.x + y * l.ba.y + z * l.ba.z) / l.len2); x -= l.ba.x * t; y -= l.ba.y * t; z -= l.ba.z * t;
-                float h = l.depth * Mathf.Exp(-(x * x + y * y + z * z) * l.sharp);
+                float h = (l.depth + l.more * t) * Mathf.Exp(-(x * x + y * y + z * z) * l.sharp);
                 if (h > down) down = h; else if (h < up) up = h;
             }
             return d + (down + up) * (1 - Mathf.Abs(d) / Skin);

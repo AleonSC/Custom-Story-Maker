@@ -81,7 +81,7 @@ namespace StoryMaker
         readonly CharacterModel model = new CharacterModel();
 
         // Landmarks
-        float hipY, spineY, chestY, neckY, headY, headScale;
+        float hipY, hipsY, spineY, chestY, neckY, headY, headScale;
         float shoulderX, hipX, elbow, wrist;
         Vector3 shoulderR, armDir;
         const float AnkleY = 0.08f;
@@ -122,9 +122,9 @@ namespace StoryMaker
             float g = 0.0105f * detail, reach = Reach();
             var cover = Coverage(); bool barefoot = Style("shoes") == "Barefoot";
             // Everything but the hands, and minus anything well inside clothing.
-            var body = Sdf.Mesh(p => Mathf.Abs(p.x) > shoulderX + 0.15f ? Mathf.Max(SkinF(p), Vector3.Dot(R(p) - shoulderR, armDir) - wrist - 0.004f) : SkinF(p), V(-reach, barefoot ? AnkleY + 0.03f : -0.03f, -0.24f), V(reach, NeckCut + 0.033f, 0.3f), g);
+            var body = Sdf.Mesh(p => Mathf.Abs(p.x) > shoulderX + 0.15f ? Mathf.Max(SkinF(p), Vector3.Dot(R(p) - shoulderR, armDir) - wrist - 0.004f) : SkinF(p), V(-reach, barefoot ? AnkleY + 0.03f : -0.03f, -0.24f), V(reach, NeckCut + 0.014f, 0.3f), g);
             if (barefoot) Join(body, Mirrored(Sdf.Mesh(SkinF, V(hipX - 0.09f, -0.02f, -0.12f), V(hipX + 0.1f, AnkleY + 0.045f, 0.26f), 0.0052f * detail)));
-            Cull(body, p => cover(p) < -0.007f);
+            Cull(body, p => cover(p) < -0.004f);
             AddPart("Body", "skin", body, 0.35f);
         }
 
@@ -133,13 +133,22 @@ namespace StoryMaker
             // The face has a finer mesh than the back of the head, and the ears finer still. The pieces lie on the same surface, so no seam shows.
             const float line = 0.030f; float h = headScale;
             Vector3 At(float x, float y, float z) => V(x * h, headY + y * h, z * h);
-            var m = Sdf.Mesh(SkinF, V(-0.15f * h, NeckCut - 0.03f, -0.15f * h), At(0.15f, 0.27f, line + 0.004f), 0.0085f * detail);
-            Join(m, Sdf.Mesh(SkinF, V(-0.10f * h, NeckCut - 0.03f, (line - 0.003f) * h), At(0.10f, 0.27f, 0.16f), 0.0038f * detail));
+            var m = Sdf.Mesh(SkinF, V(-0.15f * h, NeckCut - 0.012f, -0.15f * h), At(0.15f, 0.27f, line + 0.004f), 0.0085f * detail);
+            Join(m, Sdf.Mesh(SkinF, V(-0.10f * h, NeckCut - 0.012f, (line - 0.003f) * h), At(0.10f, 0.27f, 0.16f), 0.0038f * detail));
+            Finer(m, At(eyeX - 0.031f, eyeY - 0.033f, 0.028f), At(eyeX + 0.034f, eyeY + 0.033f, 0.105f), 0.0023f * detail, 0.0042f * detail);
             SoftenEyes(m);
             var e = Sdf.Mesh(q => ear.Eval(q), V(0.045f, 0.03f, -0.07f), V(0.17f, 0.22f, 0.03f), 0.0026f * detail);
             for (int i = 0; i < e.v.Count; i++) e.v[i] = At(e.v[i].x, e.v[i].y, e.v[i].z);
             Join(m, Mirrored(e));
             AddPart("Head", "skin", m, 0.35f);
+        }
+
+        /// <summary>Swaps a box of the mesh, and its mirror image, for the same surface with smaller cells.</summary>
+        void Finer(MeshData m, Vector3 lo, Vector3 hi, float cell, float seam)
+        {
+            bool In(Vector3 v) { float x = Mathf.Abs(v.x); return x > lo.x + seam && x < hi.x - seam && v.y > lo.y + seam && v.y < hi.y - seam && v.z > lo.z + seam && v.z < hi.z - seam; }
+            Cull(m, In);
+            Join(m, Mirrored(Sdf.Mesh(SkinF, lo, hi, cell)));
         }
 
         /// <summary>Lights the lids as one round surface with the skin about them, fading softly into the face, so no edge or wrinkle shows.</summary>
@@ -149,10 +158,10 @@ namespace StoryMaker
             for (int i = 0; i < n; i++)
             {
                 float side = m.v[i].x < 0 ? -1 : 1; var q = V(m.v[i].x * side, m.v[i].y - headY, m.v[i].z) / headScale - eyeC; float far = q.magnitude / eyeR;
-                if (far > 2.3f || q.z < -0.3f * eyeR) continue;
-                q.x *= side; float k = MathX.Smooth(1.24f, 1.13f, far) * MathX.Smooth(-0.1f, 0.25f, q.z / (far * eyeR)); m.n[i] = Vector3.Lerp(m.n[i], q.normalized, k).normalized; share[i] = MathX.Smooth(2.3f, 1.8f, far) * (1 - k); any = true;
+                if (far > 1.62f || q.z < -0.3f * eyeR) continue;
+                q.x *= side; float k = MathX.Smooth(1.24f, 1.13f, far) * MathX.Smooth(-0.1f, 0.25f, q.z / (far * eyeR)); m.n[i] = Vector3.Lerp(m.n[i], q.normalized, k).normalized; share[i] = MathX.Smooth(1.62f, 1.45f, far) * (1 - k); any = true;
             }
-            for (int pass = 0; any && pass < 14; pass++)
+            for (int pass = 0; any && pass < 40; pass++)
             {
                 System.Array.Clear(near, 0, n);
                 for (int t = 0; t < m.t.Count; t += 3)
@@ -331,6 +340,7 @@ namespace StoryMaker
                 field = p =>
                 {
                     float d = trunk.Eval(p) - th;
+                    if (female && !inner) d = Sdf.Union(d, hang.Eval(p) - th * 0.6f, 0.035f);
                     if (p.y > chestY + 0.08f) { if (!inner) { d = Sdf.Union(d, bridge.Eval(p) - th * 0.5f, 0.014f); d += 0.45f * th * MathX.Smooth(0.11f, 0.05f, Mathf.Abs(p.x)) * MathX.Smooth(neckY - 0.09f, neckY - 0.02f, p.y); } float rim = Neckline(p) / 0.007f; d -= 0.0022f * Mathf.Exp(-rim * rim); }     // with a band round the neck
                     if (overLegs) d = Sdf.Union(d, below.legs(R(p)) - 0.005f, 0.045f); else if (over) d = Sdf.Union(d, below.field(p) - 0.004f, 0.012f);
                     if (legsUnder) d = Sdf.Union(d, leg.Eval(R(p)) - th, 0.05f);
@@ -480,7 +490,7 @@ namespace StoryMaker
             f.eye = eyeC;
             f.eyeTilt = eyeTilt;
             f.lash = Mathf.Clamp01((female ? 0.65f : 0.35f) + 0.5f * S("lashes"));
-            f.mouthY = mouthY; f.mouthW = (female ? 0.0215f : 0.0235f) * M("mouthWidth", 0.26f); f.lip = (female ? 0.0056f : 0.0042f) * M("lips", 0.5f);
+            f.mouthY = mouthY; f.mouthW = (female ? 0.0222f : 0.0240f) * M("mouthWidth", 0.26f); f.lip = (female ? 0.0063f : 0.0046f) * M("lips", 0.5f);
             f.surfX = 0.042f; f.surfY0 = mouthY - 0.03f; f.surfY1 = mouthY + 0.024f;
             f.surface = new float[FaceModel.SurfNx * FaceModel.SurfNy];
             for (int j = 0; j < FaceModel.SurfNy; j++)
@@ -488,8 +498,8 @@ namespace StoryMaker
                     f.surface[i + FaceModel.SurfNx * j] = FrontZ(f.surfX * i / (FaceModel.SurfNx - 1), MathX.Lerp(f.surfY0, f.surfY1, j / (float)(FaceModel.SurfNy - 1)));
 
             // Brow: a soft tapered strip lying on the forehead.
-            float by = eyeY + eyeR * 0.62f + 0.0125f + 0.006f * S("browHeight"), bt = (female ? 0.0024f : 0.0034f) * M("browSize", 0.6f), bw = 0.0185f;
-            f.browPos = V(eyeX + 0.0015f, by, FrontZ(eyeX, by));
+            float by = eyeY + eyeR * 0.62f + 0.0090f + 0.006f * S("browHeight"), bt = (female ? 0.0021f : 0.0031f) * M("browSize", 0.6f), bw = 0.0200f;
+            f.browPos = V(eyeX + 0.0025f, by, FrontZ(eyeX, by));
             f.browAngle = 9f * S("browAngle");
             f.brow = new MeshData();
             const int seg = 16, ring = 8;
@@ -864,7 +874,7 @@ namespace StoryMaker
             {
                 var q = V(r.x, p.y - headY, p.z) / headScale;
                 float ears = 0.40f * MathX.Smooth(skullR.x - 0.004f, skullR.x + 0.012f, q.x) * MathX.Smooth(0.15f, 0.12f, q.y);
-                return Mathf.Clamp01(Spot(q, V(0.0420f, 0.0690f, 0.0640f), 0.0200f, female ? 0.52f : 0.36f) + Spot(q, V(0, noseY + 0.004f, 0.0920f), 0.0125f, 0.40f) + Spot(q, V(0, 0.010f, 0.080f), 0.0140f, 0.20f) + ears);
+                return Mathf.Clamp01(Spot(q, V(0.0430f, 0.0750f, 0.0620f), 0.0200f, female ? 0.42f : 0.30f) + Spot(q, V(0, noseY + 0.004f, 0.0920f), 0.0125f, 0.40f) + Spot(q, V(0, 0.010f, 0.080f), 0.0140f, 0.20f) + ears);
             }
             var a = armInv * (r - shoulderR); float s = -a.y, hand = s - wrist;
             if (Mathf.Abs(a.x) < 0.09f && s > elbow - 0.1f && r.y > hipY - 0.3f) return Mathf.Clamp01(Spot(V(0, s, a.z), V(0, elbow, -0.045f), 0.035f, 0.35f) + 0.30f * MathX.Smooth(0.02f, 0.09f, hand) + 0.25f * MathX.Smooth(0.13f, 0.18f, hand));

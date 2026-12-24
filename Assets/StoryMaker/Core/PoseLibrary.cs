@@ -41,7 +41,7 @@ namespace StoryMaker
             int l = side < 0 ? (int)Bone.ThighL : (int)Bone.ThighR;
             rot[l] = new Vector3(-forward, 0, outward * side);
             rot[l + 1] = new Vector3(knee, 0, 0);
-            rot[l + 2] = new Vector3(foot, 0, 0);
+            rot[l + 2] = new Vector3(foot, 0, Mathf.Abs(outward) < 9 ? -outward * side : 0);                    // the sole stays flat
         }
         public ref Vector3 this[Bone b] => ref rot[(int)b];
     }
@@ -259,8 +259,8 @@ namespace StoryMaker
         {
             float b = Sin(t * 1.5f);
             p[Bone.Chest] = E(-1 + 0.8f * b); p[Bone.Head] = E(1 - 0.6f * b, 2.5f * Sin(t * 0.43f)); p[Bone.Spine] = E(1);
-            p.Arm(-1, 1 + b, 8 + 0.6f * b, 12, -6); p.Arm(1, 1 + b, 8 + 0.6f * b, 12, -6);
-            p.Leg(-1, 0, 1, 2); p.Leg(1, 0, 1, 2);
+            p.Arm(-1, 1 + b, 10 + 0.6f * b, 12, -6); p.Arm(1, 1 + b, 10 + 0.6f * b, 12, -6);
+            p.Leg(-1, 0, 1, 0.3f); p.Leg(1, 0, 1, 0.3f);
         }
 
         static void Lie(BodyPose p)
@@ -275,7 +275,7 @@ namespace StoryMaker
             {
                 float a = ph + (s > 0 ? 0 : Mathf.PI), f = Sin(a);
                 float bend = Mathf.Max(0, Mathf.Cos(a + 0.35f));                 // knee lifts while the leg swings forward
-                p.Leg(s, swing * f + 0.22f * lift * bend, 5 + lift * bend, 0, 10 * Mathf.Max(0, -f) - 14 * Mathf.Max(0, f) * (1 - bend));
+                p.Leg(s, swing * f + 0.22f * lift * bend, 5 + lift * bend, -2, 10 * Mathf.Max(0, -f) - 14 * Mathf.Max(0, f) * (1 - bend));
                 p.Arm(s, -arms * f, 7, 14 + 0.5f * arms * Mathf.Max(0, -f), -4);
             }
             p.hips.y = bob * Mathf.Cos(2 * ph) - bob;

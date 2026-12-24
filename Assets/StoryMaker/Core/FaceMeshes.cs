@@ -44,7 +44,7 @@ namespace StoryMaker
 
         public static FaceShape Shape(string expression, float talk)
         {
-            var s = new FaceShape { lids = 1f, wide = 1f, smile = 0.48f };
+            var s = new FaceShape { lids = 1f, wide = 1f, smile = 0.36f };
             switch (expression)
             {
                 case "Happy": s.smile = 1f; s.wide = 1.16f; s.browRaise = 0.35f; s.lids = 0.86f; s.open = 0.42f; break;
@@ -66,10 +66,10 @@ namespace StoryMaker
             var l = new List<FacePart>
             {
                 Part(Cap(r, 0, 100, 12, 32), "#F6F3EE", "gaze", 0.7f),
-                Part(Cap(r * 1.006f, 0, 33, 4, 32), "eyes*0.5", "gaze", 0.8f),              // dark rim, iris, lighter ring, pupil
-                Part(Cap(r * 1.010f, 0, 30.5f, 4, 32), "eyes", "gaze", 0.8f),
-                Part(Turned(Cap(r * 1.013f, 0, 21f, 4, 28), MathX.Euler(4, 0, 0)), "eyes*1.4", "gaze", 0.8f),
-                Part(Cap(r * 1.022f, 0, 16, 3, 28), "#0B0A0E", "gaze", 0.9f),
+                Part(Cap(r * 1.006f, 0, 30.5f, 4, 32), "eyes*0.5", "gaze", 0.8f),              // dark rim, iris, lighter ring, pupil
+                Part(Cap(r * 1.010f, 0, 28f, 4, 32), "eyes", "gaze", 0.8f),
+                Part(Turned(Cap(r * 1.013f, 0, 19.5f, 4, 28), MathX.Euler(4, 0, 0)), "eyes*1.4", "gaze", 0.8f),
+                Part(Cap(r * 1.022f, 0, 13.5f, 3, 28), "#0B0A0E", "gaze", 0.9f),
                 Part(Bright(Turned(Cap(r * 1.034f, 0, 6.5f, 2, 16), MathX.Euler(-13, 12, 0))), "#FFFFFF", "gaze", 0.9f),
                 Part(Bright(Turned(Cap(r * 1.034f, 0, 3f, 2, 12), MathX.Euler(9, -8, 0))), "#FFFFFF", "gaze", 0.9f),
                 Part(Cap(r * 1.075f, 0, 91, 12, 32), "skin", "upper", 0.35f),
