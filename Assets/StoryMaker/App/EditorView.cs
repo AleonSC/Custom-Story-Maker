@@ -24,6 +24,7 @@ namespace StoryMaker
         readonly Camera cam, pip;
         readonly Transform extras;
         readonly Gizmo gizmo;
+        readonly Sculptor sculptor;
         readonly VisualElement overlay, box, frame;
         readonly Label dragLabel;
 
@@ -44,6 +45,7 @@ namespace StoryMaker
             world.Load(model.story, model.scene);
             extras = new GameObject("Editor helpers").transform;
             gizmo = new Gizmo(extras);
+            sculptor = new Sculptor(model, world, cam, Tools.land, extras);
             pip = new GameObject("Preview camera").AddComponent<Camera>();
             pip.transform.SetParent(extras, false); pip.enabled = false; pip.depth = cam.depth + 1; pip.cullingMask = ~(1 << Looks.HandleLayer | 1 << Looks.TriggerLayer);
 
@@ -67,7 +69,7 @@ namespace StoryMaker
             CancelModes();
             model.Changed -= OnChanged; Tools.Changed -= OnTools;
             screen.Dispose(); screen.root.RemoveFromHierarchy(); overlay.RemoveFromHierarchy();
-            ClearOutlines(); gizmo.Dispose(); links?.Dispose();
+            ClearOutlines(); gizmo.Dispose(); links?.Dispose(); sculptor.Dispose();
             world.Dispose();
             if (extras != null) Object.Destroy(extras.gameObject);
         }
@@ -101,7 +103,9 @@ namespace StoryMaker
             if (away) return;                                         // caught up with when we come back
             StopShowing();
             if (c == Change.Reload) { CancelModes(); Reload(); }
-            else if (c == Change.Structure) world.SyncAll();
+            // Clicking something in the list is a way out as well.
+            if (Tools.land.on && (model.selection.Count > 0 || !model.scene.env.ground || model.scene.env.terrain == null)) ((IEditorHost)this).ShapeLand(false);
+            if (c == Change.Structure) world.SyncAll();
             else if (c == Change.Value) world.Sync(model.WithChildren(model.SelectedRoots()));
             if (c != Change.Value) { outlineKey = null; helpersStale = true; }
         }
@@ -158,7 +162,19 @@ namespace StoryMaker
         List<string> IEditorHost.CustomSounds() => StoryStore.Sounds();
         void IEditorHost.OpenSoundFolder() => Application.OpenURL(new Uri(StoryStore.SoundFolder).AbsoluteUri);
 
-        public bool Busy => gizmo.Dragging || nav != Nav.None || ghost != null || boxing;
+        void IEditorHost.ShapeLand(bool on)
+        {
+            if (on == Tools.land.on) return;
+            CancelModes();
+            if (on) { model.Select(null); sculptor.Ready(); }
+            Tools.land.on = on;
+            screen.SetHint(LandHint); Tools.Notify();
+        }
+        void IEditorHost.MakeLand(string kind) => sculptor.Make(kind);
+        void IEditorHost.LevelLand() => sculptor.LevelSelected();
+        string LandHint => Tools.land.on ? "Drag to shape the ground · Shift for the opposite · Ctrl to smooth · [ and ] for size · Alt or right-drag to look · Esc when done" : null;
+
+        public bool Busy => sculptor.Working || gizmo.Dragging || nav != Nav.None || ghost != null || boxing;
 
         // ---- Camera ----
 
@@ -179,6 +195,7 @@ namespace StoryMaker
                 pivot = all.center; yaw = 205f; pitch = 52f; back = Mathf.Clamp(all.extents.magnitude * 2f, 10f, 60f);
             }
             at = pivot - Forward * back; glide = 1f; through = null;
+            if (world.around.Land != null) at.y = Mathf.Max(at.y, world.around.Height(at) + 1.5f);
         }
 
         /// <summary>Moves the view so the selection (or the whole scene) fills it.</summary>
@@ -209,7 +226,7 @@ namespace StoryMaker
         void Look(float dt, bool over)
         {
             var mouse = Keys.PointerDelta;
-            if (nav == Nav.None && !over && !gizmo.Dragging && !boxing)
+            if (nav == Nav.None && !over && !gizmo.Dragging && !boxing && !sculptor.Working)
             {
                 if (Keys.MouseDown(1)) { nav = Nav.Look; flying = 0f; }
                 else if (Keys.MouseDown(2)) nav = Nav.Pan;
@@ -421,9 +438,11 @@ namespace StoryMaker
             Physics.SyncTransforms();
             if (ghost != null) Placing(mouse, over);
             else if (picking != null) Picking(mouse, over);
+            else if (Tools.land.on) { }
             else Selecting(mouse, over);
             if (!Ui.Typing) Shortcuts(over);
             Handles(mouse, over);
+            sculptor.Tick(mouse, !over && nav == Nav.None && through == null && ghost == null && picking == null, dt);
             world.Tick(dt, cam.transform.position);
             ghost?.Tick(dt, cam.transform.position);
             Outlines(); Links(); Helpers(); Preview();
@@ -504,7 +523,7 @@ namespace StoryMaker
 
         // ---- Handles ----
 
-        sealed class Grabbed { public SceneObject o; public Xf start; public List<SceneObject> tree; }
+        sealed class Grabbed { public SceneObject o; public Xf start; public List<SceneObject> tree; public bool rests; }
         List<Grabbed> grabbed; Vector3 grabPivot;
 
         void Handles(Vector2 mouse, bool over)
@@ -521,7 +540,7 @@ namespace StoryMaker
                 if (Keys.Shift && Tools.tool == Tool.Move) { model.DuplicateSelection(); roots = model.SelectedRoots(); v = world.Get(model.Primary.id); }
                 model.Flush();
                 grabbed = new List<Grabbed>(); grabPivot = v.t.position;
-                foreach (var r in roots) if (!r.locked) grabbed.Add(new Grabbed { o = r, start = Xf.World(model.scene.objects, r), tree = model.WithChildren(new[] { r }) });
+                foreach (var r in roots) if (!r.locked) grabbed.Add(new Grabbed { o = r, start = Xf.World(model.scene.objects, r), tree = model.WithChildren(new[] { r }), rests = Rests(r) });
             }
             if (!gizmo.Dragging) return;
             if (Keys.Down(Key.Escape)) { foreach (var g in grabbed) SetWorld(g.o, g.start, false); DropHandles(); return; }
@@ -551,7 +570,7 @@ namespace StoryMaker
             var x = g.start;
             switch (Tools.tool)
             {
-                case Tool.Move: x.pos += d.move; break;
+                case Tool.Move: x.pos += d.move; if (g.rests && Mathf.Abs(d.move.y) < 1e-4f) x.pos.y += world.around.Height(x.pos) - world.around.Height(g.start.pos); break;
                 case Tool.Rotate: x.pos = grabPivot + d.turn * (x.pos - grabPivot); x.rot = d.turn * x.rot; break;
                 case Tool.Scale:
                     if (!single) { x.pos = grabPivot + Xf.Mul(x.pos - grabPivot, d.part == Gizmo.Part.All ? d.stretch : Vector3.one); }
@@ -566,6 +585,14 @@ namespace StoryMaker
                     break;
             }
             return x;
+        }
+
+        /// <summary>Stands on hilly ground, so it should follow it when pushed sideways.</summary>
+        bool Rests(SceneObject o)
+        {
+            if (world.around.Land == null) return false;
+            var v = world.Get(o.id); if (!v.Bounds(out var b) || v.person != null) b = new Bounds(v.t.position, Vector3.zero);
+            return Mathf.Abs(b.min.y - world.around.Height(v.t.position)) < 0.5f || Mathf.Abs(v.t.position.y - world.around.Height(v.t.position)) < 0.1f;
         }
 
         static float HalfHeight(Xf x) => (Mathf.Abs((x.rot * Vector3.right).y) * x.scale.x + Mathf.Abs((x.rot * Vector3.up).y) * x.scale.y + Mathf.Abs((x.rot * Vector3.forward).y) * x.scale.z) * 0.5f;
@@ -608,7 +635,8 @@ namespace StoryMaker
                 float turn = placeYaw + placeTurn;
                 var offset = placeOffset;
                 if (snap) { p.x = GizmoMath.Snap(p.x, Tools.grid); p.z = GizmoMath.Snap(p.z, Tools.grid); }
-                if (normal.y < 0.5f && Mathf.Abs(normal.y) < 0.7f)
+                bool ground = world.around.Land != null && world.around.IsGround(hit.collider); if (ground) p.y = world.around.Height(p);
+                if (!ground && normal.y < 0.5f && Mathf.Abs(normal.y) < 0.7f)
                 {
                     // Aimed at a wall: signs hang on it, everything else stands in front of it.
                     if (root.kind == ObjKind.Text) { turn = Mathf.Atan2(normal.x, normal.z) * Mathf.Rad2Deg + placeTurn; p = hit.point + normal * 0.02f; offset = Vector3.zero; }
@@ -629,6 +657,7 @@ namespace StoryMaker
                 var list = placingObjects; bool more = Keys.Shift; float turned = placeTurn;
                 var e = placing;
                 ghost.Dispose(); ghost = null;
+                model.Flush(); sculptor.Welcome(list);
                 model.Add(list);
                 if (e.group == SetPieces.PlaceCategory && !Tools.seeInside && list.Exists(SetPieces.IsRoof)) { Tools.seeInside = true; Tools.Notify(); Popups.Toast("Roofs are hidden while you build. Press T to see them.", "roof"); }
                 if (more) { placing = e; MakeGhost(); placeTurn = turned; }
@@ -663,9 +692,10 @@ namespace StoryMaker
         void CancelModes()
         {
             if (gizmo.Dragging) DropHandles();
+            sculptor.Stop();
             ghost?.Dispose(); ghost = null; placing = null; picking = null; pressed = boxing = false; Show(box, false);
             LeaveCamera(true); StopShowing();
-            screen?.SetHint(null);
+            screen?.SetHint(LandHint);
         }
 
         // ---- Keyboard ----
@@ -675,13 +705,15 @@ namespace StoryMaker
             if (Keys.Down(Key.Escape))
             {
                 if (Popups.AnyOpen) Popups.CloseTop();
+                else if (sculptor.Working) return;                    // it stops by itself
                 else if (through != null) LeaveCamera(true);
                 else if (shown != null) StopShowing();
+                else if (ghost == null && picking == null && Tools.land.on) ((IEditorHost)this).ShapeLand(false);
                 else if (ghost == null && picking == null && !gizmo.Dragging && model.selection.Count > 0) model.Select(null);
             }
             if (Keys.Down(Key.F5)) { ((IEditorHost)this).Play(false); return; }
             if (Keys.Down(Key.F6)) { ((IEditorHost)this).Play(true); return; }
-            if (Popups.AnyOpen || nav != Nav.None || gizmo.Dragging || boxing) return;
+            if (Popups.AnyOpen || nav != Nav.None || gizmo.Dragging || boxing || sculptor.Working) return;
             if (Keys.Ctrl)
             {
                 if (Keys.Letter('z')) { if (Keys.Shift) model.Redo(); else model.Undo(); }
@@ -689,13 +721,20 @@ namespace StoryMaker
                 else if (Keys.Letter('s')) Save(false);
                 else if (Keys.Letter('d')) model.DuplicateSelection();
                 else if (Keys.Letter('c')) { if (model.Copy()) Popups.Toast("Copied", "copy"); }
-                else if (Keys.Letter('v')) model.Paste(!over && Physics.Raycast(cam.ScreenPointToRay(Keys.Pointer), out var hit, 300f, Looks.SolidMask) ? new Vector3(Snap(hit.point.x), hit.point.y, Snap(hit.point.z)) : (Vector3?)null);
+                else if (Keys.Letter('v')) model.Paste(!over && Physics.Raycast(cam.ScreenPointToRay(Keys.Pointer), out var hit, 300f, Looks.SolidMask) ? OnGround(hit) : (Vector3?)null);
                 else if (Keys.Letter('a')) model.SelectAll();
                 else if (Keys.Letter('g')) { if (Keys.Shift) model.UngroupSelection(); else model.GroupSelection(); }
                 return;
             }
             if (ghost != null) return;
-            if (Keys.Down(Key.Q)) Tools.Set(Tool.Select);
+            if (Keys.Down(Key.L)) { ((IEditorHost)this).ShapeLand(!Tools.land.on); return; }
+            if (Tools.land.on)
+            {
+                int n = Keys.Digit(), size = (Keys.Down(Key.RightBracket) ? 1 : 0) - (Keys.Down(Key.LeftBracket) ? 1 : 0); var b = Tools.land;
+                if (n >= 0 && n <= (int)LandTool.Paint) { b.tool = (LandTool)n; Tools.Notify(); }
+                else if (size != 0) { b.reach = Mathf.Clamp(Mathf.Round(b.reach * (size > 0 ? 1.25f : 0.8f) * 10f) / 10f, 1f, 40f); Tools.Notify(); }
+            }
+            else if (Keys.Down(Key.Q)) Tools.Set(Tool.Select);
             else if (Keys.Down(Key.W)) Tools.Set(Tool.Move);
             else if (Keys.Down(Key.E)) Tools.Set(Tool.Rotate);
             else if (Keys.Down(Key.R)) Tools.Set(Tool.Scale);
@@ -714,6 +753,13 @@ namespace StoryMaker
             else if (Keys.Down(Key.DownArrow)) Nudge(ViewAxis(Vector3.back));
         }
 
+        Vector3 OnGround(RaycastHit hit)
+        {
+            var p = new Vector3(Snap(hit.point.x), hit.point.y, Snap(hit.point.z));
+            if (world.around.Land != null && world.around.IsGround(hit.collider)) p.y = world.around.Height(p);
+            return p;
+        }
+
         float Snap(float v) => Tools.snap ? GizmoMath.Snap(v, Tools.grid) : v;
 
         /// <summary>The world direction closest to "that way on screen".</summary>
@@ -722,7 +768,7 @@ namespace StoryMaker
         void Nudge(Vector3 dir)
         {
             var roots = model.SelectedRoots(); if (roots.Count == 0) return;
-            foreach (var r in roots) { var x = Xf.World(model.scene.objects, r); x.pos += dir * Tools.grid; SetWorld(r, x, true); }
+            foreach (var r in roots) { bool rests = dir.y == 0f && Rests(r); var x = Xf.World(model.scene.objects, r); var from = x.pos; x.pos += dir * Tools.grid; if (rests) x.pos.y += world.around.Height(x.pos) - world.around.Height(from); SetWorld(r, x, true); }
             model.Touch("nudge"); screen.RefreshTransform();
         }
 
@@ -742,6 +788,8 @@ namespace StoryMaker
                     if (owner != null && mine.Contains(owner) || hit.point.y > b.center.y + 0.02f) continue;
                     best = Mathf.Max(best, hit.point.y);
                 }
+                // Buried: up to the surface instead.
+                if (best <= float.MinValue && world.around.Land != null && world.around.Land.land.Over(b.center.x, b.center.z)) best = world.around.Height(b.center);
                 if (best <= float.MinValue) continue;
                 var x = Xf.World(model.scene.objects, r); x.pos.y += best - b.min.y; SetWorld(r, x, true);
             }
@@ -804,7 +852,7 @@ namespace StoryMaker
 
         // ---- Lines: what a trigger affects, camera views, light and sound ranges ----
 
-        sealed class LineSet
+        internal sealed class LineSet
         {
             readonly Mesh mesh = new Mesh { name = "Lines", hideFlags = HideFlags.HideAndDontSave }; readonly Material mat; readonly GameObject go;
             readonly List<Vector3> p = new List<Vector3>(), n = new List<Vector3>(); readonly List<int> idx = new List<int>();

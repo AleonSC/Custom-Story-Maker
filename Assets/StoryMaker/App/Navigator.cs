@@ -39,8 +39,9 @@ namespace StoryMaker
             // Everything the author placed plus some ground around it, so a huge empty field costs nothing.
             var b = new Bounds(Vector3.zero, new Vector3(40, 10, 40));
             foreach (var v in world.All) if (v.data.shape == null || v.data.shape.solid) b.Encapsulate(v.t.position);
+            if (world.around?.Land != null) { world.around.Land.land.Range(out var low, out var high); b.Encapsulate(new Vector3(0, low, 0)); b.Encapsulate(new Vector3(0, high, 0)); }
             b.Expand(new Vector3(40, 30, 40));
-            b.size = Vector3.Min(b.size, new Vector3(400, 120, 400));
+            b.size = Vector3.Min(b.size, new Vector3(400, 160, 400));
             return b;
         }
 

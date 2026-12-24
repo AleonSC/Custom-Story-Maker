@@ -93,7 +93,7 @@ namespace StoryMaker
             if (view.gait != null && view.Playing == null && !person.down && PoseNames.IsHeld(view.anim)) view.anim = "Idle";     // stand up when walking away
 
             if (body.isGrounded && !falling) { if (Time.frameCount % 20 == 0) safe = t.position; }
-            if (t.position.y < -30f) { Put(safe + Vector3.up * 0.2f, t.rotation); session.Notify("You fell out of the world, so you were put back."); }
+            if (t.position.y < -30f + Mathf.Min(0f, session.world.around.Height(t.position))) { Put(safe + Vector3.up * 0.2f, t.rotation); session.Notify("You fell out of the world, so you were put back."); }
             Stand();
         }
 

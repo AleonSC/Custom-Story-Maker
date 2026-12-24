@@ -7,12 +7,25 @@ namespace StoryMaker.UI
 {
     public enum Tool { Select, Move, Rotate, Scale }
 
+    public enum LandTool { Raise, Lower, Smooth, Flatten, Roughen, Ramp, Paint }
+
+    /// <summary>How the mouse shapes the ground.</summary>
+    public sealed class LandBrush
+    {
+        public bool on;                                       // shaping the ground instead of moving objects
+        public LandTool tool;
+        public float reach = 6f, strength = 0.5f;
+        public int paint;                                     // -1 is the bare ground
+        public bool carry = true, level = true;               // things go up and down with the ground; houses get a flat spot
+    }
+
     /// <summary>Viewport settings shared by the toolbar, the shortcuts and the gizmo.</summary>
     public sealed class EditorTools
     {
         public Tool tool = Tool.Move;
         public bool snap = true, local, showHelpers = true, seeInside;
         public float grid = 0.25f, angle = 15f;
+        public readonly LandBrush land = new LandBrush();
         public event Action Changed;
         public void Notify() => Changed?.Invoke();
         public void Set(Tool t) { tool = t; Notify(); }
@@ -28,6 +41,11 @@ namespace StoryMaker.UI
         void OpenCharacter(string id);
         void TestTrigger(string id);
         void Frame();
+        /// <summary>Starts or stops shaping the ground with the mouse.</summary>
+        void ShapeLand(bool on);
+        void MakeLand(string kind);
+        /// <summary>Flattens the ground under what is selected.</summary>
+        void LevelLand();
         void BeginPlace(PaletteEntry entry);
         void BeginPick(string what, Func<SceneObject, bool> accept, Action<SceneObject> done);
         void PreviewSound(string sound);
@@ -79,13 +97,21 @@ namespace StoryMaker.UI
             root.pickingMode = PickingMode.Ignore;
 
             model.Changed += OnChanged;
-            host.Tools.Changed += FillToolbar;
+            host.Tools.Changed += OnTools;
             foreach (var g in model.scene.objects) if (g.kind == ObjKind.Group) folded.Add(g.id);
             FillToolbar(); FillLeft(); inspector.Refresh();
             SetHint(null);
         }
 
-        public void Dispose() { model.Changed -= OnChanged; host.Tools.Changed -= FillToolbar; }
+        public void Dispose() { model.Changed -= OnChanged; host.Tools.Changed -= OnTools; }
+
+        bool landShown;
+        void OnTools()
+        {
+            FillToolbar();
+            if (landShown || host.Tools.land.on) inspector.Refresh();
+            landShown = host.Tools.land.on;
+        }
 
         void OnChanged(Change c)
         {
@@ -141,9 +167,10 @@ namespace StoryMaker.UI
             toolbar.Add(Ui.Gap());
 
             var set = Ui.Box("seg");
-            void ToolBtn(Tool t, string icon, string tip) => set.Add(Ui.IconBtn(icon, () => tools.Set(t), tip, tools.tool == t ? "on" : null));
+            void ToolBtn(Tool t, string icon, string tip) => set.Add(Ui.IconBtn(icon, () => tools.Set(t), tip, tools.tool == t && !tools.land.on ? "on" : null));
             ToolBtn(Tool.Select, "cursor", "Select (Q)"); ToolBtn(Tool.Move, "move", "Move (W)"); ToolBtn(Tool.Rotate, "rotate", "Rotate (E)"); ToolBtn(Tool.Scale, "scale", "Resize (R)");
             toolbar.Add(set);
+            toolbar.Add(Ui.Box("seg", Ui.Btn("Land", "hills", () => host.ShapeLand(!tools.land.on), tools.land.on ? "on" : null, "Shape and paint the ground (L)")));
             VisualElement snap = null;
             snap = Ui.Btn(tools.snap ? Val.Str(tools.grid) + " m" : "Off", "magnet", () => { tools.snap = !tools.snap; tools.Notify(); }, tools.snap ? "on" : null, "Snapping (G). Hold Ctrl to flip it while dragging");
             VisualElement snapMore = null;

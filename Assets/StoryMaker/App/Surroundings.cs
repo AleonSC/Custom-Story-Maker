@@ -14,6 +14,7 @@ namespace StoryMaker
         readonly Light sun;
         readonly Material sky;
         readonly bool sounds;
+        LandView land;
         GameObject ground; Material groundMat; string groundKey, groundMesh;
         ParticleSystem weather; string weatherKind = "";
         EnvironmentDef env = new EnvironmentDef();
@@ -50,7 +51,7 @@ namespace StoryMaker
         {
             if (RenderSettings.skybox == sky) RenderSettings.skybox = null;
             if (sounds) Gravity(1f);
-            Object.Destroy(sky); Object.Destroy(groundMat); Looks.Return(groundKey);
+            land?.Dispose(); Object.Destroy(sky); Object.Destroy(groundMat); Looks.Return(groundKey);
             if (root != null) Object.Destroy(root.gameObject);
         }
 
@@ -80,7 +81,9 @@ namespace StoryMaker
 
         void Ground()
         {
-            if (!env.ground) { if (ground != null) ground.SetActive(false); return; }
+            bool hills = env.ground && env.terrain != null;
+            if (hills) { land = land ?? new LandView(root, sounds); land.Show(env); } else { land?.Dispose(); land = null; }
+            if (!env.ground || hills) { if (ground != null) ground.SetActive(false); return; }
             float size = Mathf.Clamp(env.groundSize, 4f, 1000f);
             if (ground == null)
             {
@@ -92,15 +95,23 @@ namespace StoryMaker
             // A thick slab whose top is at zero, so nothing falls through.
             var s = new Vector3(size, 2f, size);
             ground.transform.localPosition = new Vector3(0, -1f, 0); ground.transform.localScale = s;
-            // Craters need room, so moon dust is laid out much larger than grass or gravel.
-            float tile = env.groundPattern == "Moon dust" ? 8f : 0.5f;
+            float tile = Tile(env.groundPattern);
             var key = size.ToString("0.0") + "|" + tile;
             if (groundMesh != key) { groundMesh = key; Looks.Return(groundKey); ground.GetComponent<MeshFilter>().sharedMesh = Looks.Fit("Cube", s, tile, out groundKey); }
-            groundMat = Looks.Surface(groundMat, new SurfaceDef { color = env.groundColor, pattern = env.groundPattern, smooth = env.groundPattern == "Water" ? 0.9f : 0.12f });
+            groundMat = Looks.Surface(groundMat, Bare(env));
             ground.GetComponent<MeshRenderer>().sharedMaterial = groundMat;
         }
 
-        public bool IsGround(Collider c) => ground != null && c != null && c.gameObject == ground;
+        /// <summary>Craters need room, so moon dust is laid out much larger than grass or gravel.</summary>
+        public static float Tile(string pattern) => pattern == "Moon dust" ? 8f : 0.5f;
+        public static float Smooth(string pattern) => pattern == "Water" ? 0.9f : 0.12f;
+        public static SurfaceDef Bare(EnvironmentDef e) => new SurfaceDef { color = e.groundColor, pattern = e.groundPattern, smooth = Smooth(e.groundPattern) };
+
+        public bool IsGround(Collider c) => c != null && (ground != null && c.gameObject == ground || land != null && land.Has(c));
+        /// <summary>The hills of the scene, or null when it is flat.</summary>
+        public LandView Land => land;
+        /// <summary>How high the ground is here. Zero without hills.</summary>
+        public float Height(Vector3 p) => land != null ? land.land.Height(p.x, p.z) : 0f;
 
         // ---- Story changes ----
 
@@ -145,6 +156,7 @@ namespace StoryMaker
                 nextFlash = Random.Range(5f, 16f); Strike();
             }
             flash = Mathf.MoveTowards(flash, 0f, dt * 2.4f);
+            land?.Tick(dt);
             if (weather != null) weather.transform.position = viewer + Vector3.up * (weatherKind == "Snow" ? 11f : 14f);
             Light(dt);
         }

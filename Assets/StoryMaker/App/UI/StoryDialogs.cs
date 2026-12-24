@@ -214,6 +214,7 @@ namespace StoryMaker.UI
             }
             Block("Looking around", "Right-drag", "Look", "WASD / QE", "Fly while holding right mouse (Shift = faster)", "Middle-drag", "Slide sideways", "Scroll", "Zoom", "Alt + drag", "Orbit", "F", "Focus on the selection");
             Block("Editing", "Q W E R", "Select, move, rotate, resize", "Click / Shift", "Select / add to selection", "Double-click", "Select one part inside a group", "Drag a box", "Select several (Select tool)", "G / X / H", "Snapping / directions / helpers", "T", "See inside: hide roofs", "Ctrl + D", "Duplicate", "Ctrl + C / V", "Copy / paste (also between stories)", "Ctrl + G", "Group (Ctrl + Shift + G to ungroup)", "Del", "Delete", "Ctrl + Z / Y", "Undo / redo", "Page Up / Down", "Raise / lower", "End", "Drop to the ground");
+            Block("Shaping the land", "L", "Start and stop", "Drag", "Use the brush", "1 to 7", "Pick a tool", "[ and ]", "Brush size", "Shift / Ctrl", "The opposite / smooth", "Esc", "Undo this stroke, or stop");
             Block("Playing", "F5 / F6", "Play from the start / from here", "WASD, Shift, Space", "Walk, run, jump", "E", "Use", "V", "Switch first / third person", "Esc", "Pause, or back to the editor");
             Block("Fighting", "Left / right mouse", "Attack / take aim", "1 to 9, Q", "Pick a weapon, or put it away", "R", "Reload");
             Block("Recording a camera", "R", "Start and stop", "Mouse, WASD", "Look, move", "E / Q", "Up / down", "Scroll", "Zoom", "Shift / C", "Fast / slow", "Esc", "Leave without saving");

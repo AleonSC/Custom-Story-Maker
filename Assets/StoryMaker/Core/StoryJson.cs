@@ -66,6 +66,12 @@ namespace StoryMaker
             foreach (var sc in s.scenes)
             {
                 sc.env = sc.env ?? new EnvironmentDef();
+                var land = sc.env.terrain;
+                if (land != null)
+                {
+                    land.paints = land.paints ?? new List<GroundPaint>(); land.paints.RemoveAll(p => p == null); land.heights = land.heights ?? ""; land.painted = land.painted ?? "";
+                    if (land.paints.Count > Land.MaxPaints) { land.paints.RemoveRange(Land.MaxPaints, land.paints.Count - Land.MaxPaints); land.painted = ""; }
+                }
                 sc.objects = sc.objects ?? new List<SceneObject>();
                 RepairObjects(sc.objects);
             }

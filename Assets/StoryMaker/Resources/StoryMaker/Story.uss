@@ -102,6 +102,10 @@
 .swatch.pick { width: 24px; height: 24px; margin: 0 5px 5px 0; }
 .swatch.pick:hover { border-color: #FFFFFF; }
 
+.paint-row { flex-direction: row; align-items: center; height: 30px; padding: 0 8px; margin-bottom: 3px; border-radius: 6px; background-color: #242833; }
+.paint-row:hover { background-color: #303645; }
+.paint-row.on { background-color: #4A3A20; color: #F9BE70; }
+
 /* ---- Sections ---- */
 .section { border-bottom-width: 1px; border-bottom-color: #2A303D; padding-bottom: 6px; flex-shrink: 0; }
 .section-head { flex-direction: row; align-items: center; height: 36px; color: #C9D0DD; }

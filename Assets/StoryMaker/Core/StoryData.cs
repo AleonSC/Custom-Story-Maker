@@ -79,6 +79,7 @@ namespace StoryMaker
         public string groundPattern = "Grass";
         public Color groundColor = new Color(0.45f, 0.62f, 0.34f);
         public float groundSize = 120f;
+        public TerrainDef terrain;        // hills, painted ground and water. Without it the ground is flat
         public string music = "";
         public string ambience = "";
         public string sky = "Normal";     // one of SkyLight.Skies
@@ -87,6 +88,35 @@ namespace StoryMaker
         public float planetYaw = 180f, planetHeight = 25f;
         public float gravity = 1f;        // 1 is normal, the moon is about a quarter
     }
+
+    /// <summary>The shape of the ground, packed so it stays small. <see cref="Land"/> reads and writes it.</summary>
+    public sealed class TerrainDef
+    {
+        public int cells;                 // squares along each side
+        public string heights = "";       // empty = flat
+        public string painted = "";       // empty = nothing painted
+        public List<GroundPaint> paints = new List<GroundPaint>();
+        public bool cliffs = true;        // steep slopes turn to rock by themselves
+        public string cliffPattern = "Stone";
+        public Color cliffColor = new Color(0.52f, 0.5f, 0.47f);
+        public bool water;
+        public float waterHeight = -0.5f;
+        public Color waterColor = new Color(0.16f, 0.4f, 0.46f, 0.78f);
+
+        /// <summary>Flat, with a few paints to begin with.</summary>
+        public static TerrainDef New() => new TerrainDef { paints = { new GroundPaint { pattern = "Dirt", color = Hex.Parse("#7E6243") }, new GroundPaint { pattern = "Sand", color = Hex.Parse("#D8C393") }, new GroundPaint { pattern = "Stone", color = Hex.Parse("#8C8A85") }, new GroundPaint { pattern = "Snow", color = Hex.Parse("#F2F5FA") } } };
+
+        /// <summary>The paint with this pattern, added if there is room. -1 when there isn't.</summary>
+        public int PaintOf(string pattern, string color)
+        {
+            int i = paints.FindIndex(p => p.pattern == pattern);
+            if (i >= 0 || paints.Count >= Land.MaxPaints) return i;
+            paints.Add(new GroundPaint { pattern = pattern, color = Hex.Parse(color) });
+            return paints.Count - 1;
+        }
+    }
+
+    public sealed class GroundPaint { public string pattern = "Dirt"; public Color color = Color.white; }
 
     public sealed class SceneObject
     {

@@ -30,9 +30,10 @@ namespace StoryMaker.UI
             root.Clear();
             pos = rot = scale = null;
             var o = model.Primary;
-            shownId = o?.id ?? "scene:" + model.scene.id;
+            shownId = o?.id ?? (host.Tools.land.on ? "land:" : "scene:") + model.scene.id;
             if (model.selection.Count > 1) Many();
             else if (o != null) One(o);
+            else if (host.Tools.land.on && model.scene.env.terrain != null) Land();
             else Scene();
             if (was == shownId) Ui.KeepScroll(root.Q<ScrollView>(), offset);
         }
@@ -118,6 +119,7 @@ namespace StoryMaker.UI
             rot = Ui.Vector(o.rot, v => { o.rot = v; Touch("rot"); }, 5f); s.Add(Ui.Field("Turn", rot));
             bool sizable = o.kind == ObjKind.Shape || o.kind == ObjKind.Group || o.kind == ObjKind.Character || o.kind == ObjKind.Trigger;
             if (sizable) { scale = Ui.Vector(o.scale, v => { o.scale = v; Touch("scale"); }, 0.1f); s.Add(Ui.Field("Size", scale)); }
+            if (model.scene.env.ground && model.scene.env.terrain != null && string.IsNullOrEmpty(o.parent) && (o.kind == ObjKind.Group || o.kind == ObjKind.Shape)) s.Add(Ui.Btn("Level the ground under it", "level", host.LevelLand, "mini"));
             var parents = new List<Opt> { new Opt("", "Nothing") };
             foreach (var x in model.scene.objects) if (!model.IsInside(x, o.id) && x.kind != ObjKind.Trigger) parents.Add(new Opt(x.id, x.name, x.kind == ObjKind.Group ? "Groups" : x.kind + "s", EditorScreen.IconOf(x)));
             parents.Sort(1, parents.Count - 1, Comparer<Opt>.Create((a, b) => { int c = (a.group == "Groups" ? 0 : 1).CompareTo(b.group == "Groups" ? 0 : 1); if (c == 0) c = string.CompareOrdinal(a.group, b.group); return c != 0 ? c : string.CompareOrdinal(a.label, b.label); }));
@@ -291,6 +293,86 @@ namespace StoryMaker.UI
             actions.Show(o, steps);
         }
 
+        // ---- Ground ----
+
+        void Bare(VisualElement g)
+        {
+            var e = model.scene.env; Land before = null;
+            g.Add(Ui.DropRow("Pattern", e.groundPattern, Opt.List(TextureGen.Names), v => { e.groundPattern = v; Touch("gpattern"); }));
+            g.Add(Ui.ColorRow("Colour", e.groundColor, c => { e.groundColor = c; Touch("gcolor"); }));
+            g.Add(Ui.SliderRow("Size (m)", e.groundSize, 10, 400, v =>
+            {
+                // Hills keep their place. What gets cut off comes back while the slider is still being tried out.
+                if (e.terrain == null) e.groundSize = v; else { before = before ?? StoryMaker.Land.From(e); before.Resized(v).Store(e); }
+                Touch("gsize");
+            }));
+        }
+
+        static readonly (LandTool tool, string icon, string name, string tip)[] landTools =
+        {
+            (LandTool.Raise, "up", "Raise", "Hold Shift to lower"), (LandTool.Lower, "down", "Lower", "Hold Shift to raise"), (LandTool.Smooth, "wave", "Smooth", "Softens edges. Ctrl does this with any tool"), (LandTool.Flatten, "level", "Flatten", "Brings everything to the height where you start"),
+            (LandTool.Roughen, "rough", "Roughen", "Adds bumps"), (LandTool.Ramp, "ramp", "Slope", "Drag from the bottom to the top for an even way up"), (LandTool.Paint, "brush", "Paint", "Hold Shift to rub out"),
+        };
+
+        void Land()
+        {
+            var e = model.scene.env; var t = e.terrain; var brush = host.Tools.land;
+            void Rebuild(string key, Action a) => model.Edit(key, a, Change.Structure);
+            root.Add(Ui.Box("inspect-head", new Icon("hills", 18), Ui.Text("Shape the land", "inspect-title after-icon"), Ui.Gap(), Ui.Btn("Done", "check", () => host.ShapeLand(false), "mini", "Back to moving objects (Esc)")));
+            var body = Ui.Scroll("inspect"); root.Add(body);
+
+            body.Add(Ui.Section("Brush", "brush", out var s));
+            var tools = Ui.Box("button-grid");
+            foreach (var x in landTools) tools.Add(Ui.Btn(x.name, x.icon, () => { brush.tool = x.tool; host.Tools.Notify(); }, brush.tool == x.tool ? "on" : null, x.tip));
+            s.Add(tools);
+            s.Add(Ui.SliderRow("Size (m)", brush.reach, 1, 40, v => brush.reach = v, 6));
+            s.Add(Ui.SliderRow("Strength", brush.strength, 0.05f, 1, v => brush.strength = v, 0.5f));
+            if (brush.tool == LandTool.Paint)
+            {
+                void Row(int i, string name, Color c)
+                {
+                    var chip = Ui.Box("swatch"); chip.style.backgroundColor = c; chip.pickingMode = PickingMode.Ignore;
+                    var row = Ui.Box("paint-row" + (brush.paint == i ? " on" : ""), chip, Ui.Text(name)); Ui.OnClick(row, () => { brush.paint = i; host.Tools.Notify(); }); s.Add(row);
+                }
+                Row(-1, "Bare ground", e.groundColor);
+                for (int i = 0; i < t.paints.Count; i++) Row(i, t.paints[i].pattern, t.paints[i].color);
+                if (t.paints.Count < StoryMaker.Land.MaxPaints) s.Add(Ui.Btn("Add a paint", "plus", () => { brush.paint = t.paints.Count; Rebuild("add paint", () => StoryMaker.Land.AddPaint(e, new GroundPaint { pattern = "Gravel", color = Hex.Parse("#9A958C") })); }, "mini"));
+                int at = brush.paint;
+                if (at >= 0 && at < t.paints.Count)
+                {
+                    var p = t.paints[at];
+                    s.Add(Ui.DropRow("Pattern", p.pattern, Opt.List(TextureGen.Names), v => Rebuild("paint pattern", () => p.pattern = v)));
+                    s.Add(Ui.ColorRow("Colour", p.color, c => { p.color = c; Touch("paint" + at); }));
+                    s.Add(Ui.Btn("Remove this paint", "trash", () => { brush.paint = -1; Rebuild("remove paint", () => StoryMaker.Land.RemovePaint(e, at)); }, "mini danger-text"));
+                }
+            }
+
+            body.Add(Ui.Section("Ready-made land", "dice", out var made));
+            var kinds = Ui.Box("button-grid");
+            foreach (var k in StoryMaker.Land.Shapes) kinds.Add(Ui.Btn(k, null, () => host.MakeLand(k), null, "Replaces the shape and the paint of the ground. Click again for a different one"));
+            made.Add(kinds);
+
+            body.Add(Ui.Section("Water", "water", out var w));
+            w.Add(Ui.ToggleRow("Water", t.water, v => Rebuild("water", () => t.water = v), "Fills everything below its height. People can wade through it."));
+            if (t.water)
+            {
+                w.Add(Ui.SliderRow("Height (m)", t.waterHeight, -10, 10, v => { t.waterHeight = v; Touch("waterheight"); }));
+                w.Add(Ui.ColorRow("Colour", t.waterColor, c => { t.waterColor = c; Touch("watercolor"); }, true));
+            }
+            body.Add(Ui.Section("Steep slopes", "ramp", out var c2));
+            c2.Add(Ui.ToggleRow("Turn to rock", t.cliffs, v => Rebuild("cliffs", () => t.cliffs = v)));
+            if (t.cliffs)
+            {
+                c2.Add(Ui.DropRow("Pattern", t.cliffPattern, Opt.List(TextureGen.Names), v => { t.cliffPattern = v; Touch("cliffpattern"); }));
+                c2.Add(Ui.ColorRow("Colour", t.cliffColor, c => { t.cliffColor = c; Touch("cliffcolor"); }));
+            }
+            body.Add(Ui.Section("Bare ground", "map", out var g)); Bare(g);
+            body.Add(Ui.Section("Things on the ground", "cube", out var on));
+            on.Add(Ui.ToggleRow("Move with it", brush.carry, v => brush.carry = v, "Objects go up and down with the ground they stand on."));
+            on.Add(Ui.ToggleRow("Level under buildings", brush.level, v => brush.level = v, "Makes a flat spot when you add something wide."));
+            body.Add(Ui.Btn("Back to flat ground", "trash", () => { host.ShapeLand(false); model.Edit("remove land", () => e.terrain = null, Change.Structure); }, "wide danger-text"));
+        }
+
         // ---- Scene ----
 
         void Scene()
@@ -320,10 +402,9 @@ namespace StoryMaker.UI
             s.Add(Ui.SliderRow("Fog", e.fog, 0, 1, v => { e.fog = v; Touch("fog"); }, 0));
             s.Add(Ui.ColorRow("Fog colour", e.fogColor, c => { e.fogColor = c; Touch("fogcolor"); }));
             body.Add(Ui.Section("Ground", "map", out var g));
+            g.Add(Ui.Btn(e.terrain == null ? "Shape the land" : "Shape and paint the land", "hills", () => host.ShapeLand(true), "wide primary-line", "Hills, valleys, water and painted ground (L)"));
             g.Add(Ui.ToggleRow("Ground", e.ground, v => { e.ground = v; Touch("ground"); }));
-            g.Add(Ui.DropRow("Pattern", e.groundPattern, Opt.List(TextureGen.Names), v => { e.groundPattern = v; Touch("gpattern"); }));
-            g.Add(Ui.ColorRow("Colour", e.groundColor, c => { e.groundColor = c; Touch("gcolor"); }));
-            g.Add(Ui.SliderRow("Size (m)", e.groundSize, 10, 400, v => { e.groundSize = v; Touch("gsize"); }));
+            Bare(g);
             g.Add(Ui.SliderRow("Gravity", e.gravity, 0.05f, 2, v => { e.gravity = v; Touch("gravity"); }, 1));
             body.Add(Ui.Section("Sound", "sound", out var a));
             a.Add(Ui.Field("Music", ArgFields.MusicPicker(host, e.music, SynthAudio.Music, v => { e.music = v; Touch("music"); })));

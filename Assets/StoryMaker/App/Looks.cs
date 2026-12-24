@@ -17,7 +17,7 @@ namespace StoryMaker
         static readonly int BaseMap = Shader.PropertyToID("_BaseMap"), BumpMap = Shader.PropertyToID("_BumpMap"), BaseColor = Shader.PropertyToID("_BaseColor"),
             Smoothness = Shader.PropertyToID("_Smoothness"), Metallic = Shader.PropertyToID("_Metallic"), Emission = Shader.PropertyToID("_EmissionColor"), EmissionMap = Shader.PropertyToID("_EmissionMap"), FlatColor = Shader.PropertyToID("_Color");
 
-        static Material solid, clear, flat, sky, particle, text;
+        static Material solid, clear, layer, flat, sky, particle, text;
         static Font font;
 
         /// <summary>Loads the checked-in materials. They exist so the shaders are included in builds.</summary>
@@ -25,6 +25,7 @@ namespace StoryMaker
         {
             solid = Load("Lit", "Universal Render Pipeline/Lit");
             clear = Load("LitClear", "Universal Render Pipeline/Lit");
+            layer = Load("LitLayer", "Universal Render Pipeline/Lit");
             flat = Load("Gizmo", "StoryMaker/Gizmo");
             sky = Load("Sky", "StoryMaker/Sky");
             particle = Load("Particle", "StoryMaker/Particle");
@@ -41,7 +42,7 @@ namespace StoryMaker
             if (s == null) { Debug.LogError("Story Maker: the shader \"" + shader + "\" is missing. Reimport Assets/StoryMaker."); s = Shader.Find("Universal Render Pipeline/Unlit"); }
             m = new Material(s) { name = name };
             if (name == "Lit" || name == "LitClear") { m.EnableKeyword("_NORMALMAP"); m.EnableKeyword("_EMISSION"); }
-            if (name == "LitClear") MakeClear(m);
+            if (name == "LitClear") MakeClear(m); else if (name == "LitLayer") MakeLayer(m);
             return m;
         }
 
@@ -56,6 +57,9 @@ namespace StoryMaker
             m.SetShaderPassEnabled("ShadowCaster", false); m.SetShaderPassEnabled("DepthOnly", false);
             m.renderQueue = (int)RenderQueue.Transparent;
         }
+
+        /// <summary>Something that lies over the ground in places: one picture says where, another gives the pattern.</summary>
+        public static void MakeLayer(Material m) { MakeClear(m); m.EnableKeyword("_DETAIL_MULX2"); m.renderQueue = (int)RenderQueue.GeometryLast + 1; }
 
         // ---- Materials ----
 
@@ -76,6 +80,21 @@ namespace StoryMaker
             current.SetColor(Emission, s.glow <= 0f ? Color.black : s.color.linear * (s.glow * 1.8f));
             return current;
         }
+
+        /// <param name="where">Covers the whole mesh, whose texture goes from 0 to 1. Its see-through part leaves the ground bare.</param>
+        /// <param name="order">Higher ones lie on top.</param>
+        public static Material Layer(Material m, Texture2D where, string pattern, Color color, float smooth, float repeat, int order)
+        {
+            if (m == null) { m = new Material(layer); m.EnableKeyword("_DETAIL_MULX2"); }
+            var (albedo, normal) = Textures(pattern);
+            m.SetTexture(BaseMap, where); m.SetTexture("_DetailAlbedoMap", albedo); m.SetTexture("_DetailNormalMap", normal); m.SetTextureScale("_DetailAlbedoMap", Vector2.one * repeat);
+            // The shader doubles the pattern, so start from half the colour.
+            var c = (color.linear * 0.5f).gamma; c.a = 1f; m.SetColor(BaseColor, c);
+            m.SetFloat(Smoothness, smooth); m.renderQueue = (int)RenderQueue.GeometryLast + 1 + order;
+            return m;
+        }
+        /// <summary>How often a texture repeats across a mesh that it would otherwise cover once.</summary>
+        public static void Repeat(Material m, Vector2 times, Vector2 shift) { m.SetTextureScale(BaseMap, times); m.SetTextureOffset(BaseMap, shift); }
 
         static readonly SurfaceDef plain = new SurfaceDef();
         public static Material Plain(Material current, Color color, float smooth, float metallic, float alpha = 1f)

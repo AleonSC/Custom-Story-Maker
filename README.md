@@ -15,6 +15,7 @@ To make a standalone app: **Story Maker > Build for this computer...**
 | | |
 |---|---|
 | **Places** | 22 furnished settings: forest, subway station, gas station, supermarket, hotel, hospital, city street, stormy penthouse, shooting range, space station, moon base and more. Pick one for a new scene (**...** > **New scene**) or drop it in from **Set pieces**. |
+| **Land** | Shape the ground with brushes: raise, lower, smooth, flatten, slopes. Paint it, add water, or start from ready-made hills, mountains, a river valley, an island or dunes. Objects move with the ground. |
 | **Buildings** | 101 shapes and 373 smaller set pieces: houses, castles, shop fittings, furniture, food, cigarettes (lit or unlit, with or without smoke), vehicles, spacecraft, weapons, nature and fantasy props. Group shapes and save them as your own pieces. |
 | **Characters** | Male and female base. Sliders, hair, clothes, a space suit, colours, plus any shape stuck to any body part. |
 | **Weapons** | 21 ready-made guns, bows and blades. Change their damage, reach, ammo and sound, or build your own out of shapes (**Story** > **Weapons**). |
@@ -39,6 +40,13 @@ To make a standalone app: **Story Maker > Build for this computer...**
 | Edit one part of a group | Double-click it |
 | See inside (hide roofs) | `T` |
 | Play from start / from here | `F5` / `F6` |
+
+| Shaping the land | |
+|---|---|
+| Start / stop | `L`, or **Land** in the toolbar |
+| Use the brush | Drag |
+| Pick a tool / brush size | `1`-`7` / `[` `]` |
+| The opposite / smooth | Hold `Shift` / `Ctrl` |
 
 | Recording a camera | |
 |---|---|

@@ -69,7 +69,7 @@ namespace StoryMaker.EditorTools
         [MenuItem("Story Maker/Check assets", priority = 41)]
         static void CheckAssets()
         {
-            Material("Lit", "Universal Render Pipeline/Lit"); Material("LitClear", "Universal Render Pipeline/Lit");
+            Material("Lit", "Universal Render Pipeline/Lit"); Material("LitClear", "Universal Render Pipeline/Lit"); Material("LitLayer", "Universal Render Pipeline/Lit");
             foreach (var n in new[] { "Gizmo", "Sky", "Particle", "Text" }) Material(n, "StoryMaker/" + n);
 
             var theme = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(Resource + "Story.tss");
@@ -105,11 +105,11 @@ namespace StoryMaker.EditorTools
             string path = Resource + "Materials/" + name + ".mat";
             var s = Shader.Find(shader); if (s == null) return;
             var m = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (m != null && m.shader == s) return;
+            if (m != null && m.shader == s && (name != "LitLayer" || m.IsKeywordEnabled("_DETAIL_MULX2"))) return;
             bool isNew = m == null;
             if (isNew) m = new Material(s); else m.shader = s;
-            if (name.StartsWith("Lit")) { m.EnableKeyword("_NORMALMAP"); m.EnableKeyword("_EMISSION"); }
-            if (name == "LitClear") Looks.MakeClear(m);
+            if (name == "Lit" || name == "LitClear") { m.EnableKeyword("_NORMALMAP"); m.EnableKeyword("_EMISSION"); }
+            if (name == "LitClear") Looks.MakeClear(m); else if (name == "LitLayer") Looks.MakeLayer(m);
             if (isNew) { Directory.CreateDirectory(Resource + "Materials"); AssetDatabase.CreateAsset(m, path); }
             else { EditorUtility.SetDirty(m); AssetDatabase.SaveAssetIfDirty(m); }
         }

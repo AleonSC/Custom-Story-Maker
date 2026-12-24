@@ -62,7 +62,14 @@ namespace StoryMaker
             foreach (var i in items) { lo = Vector3.Min(lo, i.xf.pos); hi = Vector3.Max(hi, i.xf.pos); }
             float r = Mathf.Clamp(Mathf.Max(hi.x - lo.x, hi.z - lo.z) * 0.42f, 5, 60);
             var c = new Vector3((lo.x + hi.x) / 2, 0, (lo.z + hi.z) / 2);
-            if (scene.env.ground) items.Add(new Item { mesh = ShapeLibrary.Get("Cylinder").Mesh, xf = new Xf { pos = c + Vector3.down * 0.5f, rot = Quaternion.identity, scale = new Vector3(r * 2.3f, 1, r * 2.3f) }, color = scene.env.groundColor });
+            if (scene.env.ground && scene.env.terrain != null)
+            {
+                var land = Land.From(scene.env); r = Mathf.Clamp(land.size * 0.5f, 5, 60); c = new Vector3(0, land.Height(0, 0), 0);
+                foreach (var (mesh, color) in land.Pictured(scene.env, 48)) items.Add(new Item { mesh = mesh, xf = Xf.Identity, color = color });
+                items.Add(new Item { mesh = land.Rim(2f), xf = Xf.Identity, color = scene.env.groundColor });
+                if (scene.env.terrain.water) items.Add(new Item { mesh = ShapeLibrary.Get("Cube").Mesh, xf = new Xf { pos = new Vector3(0, scene.env.terrain.waterHeight - 0.02f, 0), rot = Quaternion.identity, scale = new Vector3(land.size, 0.04f, land.size) }, color = scene.env.terrain.waterColor });
+            }
+            else if (scene.env.ground) items.Add(new Item { mesh = ShapeLibrary.Get("Cylinder").Mesh, xf = new Xf { pos = c + Vector3.down * 0.5f, rot = Quaternion.identity, scale = new Vector3(r * 2.3f, 1, r * 2.3f) }, color = scene.env.groundColor });
             return Render(items, size, -150, 27, c + Vector3.up * r * 0.16f, r * 0.98f);
         }
 
