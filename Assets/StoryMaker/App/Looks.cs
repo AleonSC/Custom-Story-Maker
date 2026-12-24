@@ -15,7 +15,7 @@ namespace StoryMaker
         public const int SolidMask = 1;
 
         static readonly int BaseMap = Shader.PropertyToID("_BaseMap"), BumpMap = Shader.PropertyToID("_BumpMap"), BaseColor = Shader.PropertyToID("_BaseColor"),
-            Smoothness = Shader.PropertyToID("_Smoothness"), Metallic = Shader.PropertyToID("_Metallic"), Emission = Shader.PropertyToID("_EmissionColor"), FlatColor = Shader.PropertyToID("_Color");
+            Smoothness = Shader.PropertyToID("_Smoothness"), Metallic = Shader.PropertyToID("_Metallic"), Emission = Shader.PropertyToID("_EmissionColor"), EmissionMap = Shader.PropertyToID("_EmissionMap"), FlatColor = Shader.PropertyToID("_Color");
 
         static Material solid, clear, flat, sky, particle, text;
         static Font font;
@@ -71,6 +71,8 @@ namespace StoryMaker
             current.SetTexture(BaseMap, albedo); current.SetTexture(BumpMap, normal);
             current.SetColor(BaseColor, c);
             current.SetFloat(Smoothness, Mathf.Clamp01(s.smooth)); current.SetFloat(Metallic, Mathf.Clamp01(s.metallic));
+            // Only the lit windows shine, not the wall around them.
+            current.SetTexture(EmissionMap, s.pattern == "Window lights" ? albedo : null);
             current.SetColor(Emission, s.glow <= 0f ? Color.black : s.color.linear * (s.glow * 1.8f));
             return current;
         }

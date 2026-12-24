@@ -13,6 +13,7 @@ Shader "StoryMaker/Sky"
         _Stars ("Stars", Range(0, 1)) = 0
         _Drift ("Cloud drift", Float) = 0
         _Flash ("Lightning", Range(0, 1)) = 0
+        _Bolt ("Bolt: direction, shape", Vector) = (0, 0, 0, 0)
         _Space ("In space", Range(0, 1)) = 0
         _Planet ("Planet: Earth, Moon, Mars, gas giant, ringed", Float) = 0
         _PlanetSize ("Planet radius in radians", Float) = 0.2
@@ -34,7 +35,7 @@ Shader "StoryMaker/Sky"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Zenith, _Horizon, _Below, _SunColor, _CloudColor;
-                float4 _SunDir, _MoonDir, _PlanetDir;
+                float4 _SunDir, _MoonDir, _PlanetDir, _Bolt;
                 float _Clouds, _Stars, _Drift, _Flash, _Space, _Planet, _PlanetSize;
             CBUFFER_END
 
@@ -75,6 +76,28 @@ Shader "StoryMaker/Sky"
                     amp *= 0.5;
                 }
                 return sum;
+            }
+
+            // How far a bolt has wandered sideways at a height from 0 (the horizon) to 1 (the clouds).
+            float Wander(float y, float seed)
+            {
+                return (ValueNoise(float2(y * 4.0, seed)) - 0.5) * 0.2 + (ValueNoise(float2(y * 13.0, seed + 5.0)) - 0.5) * 0.08 + (ValueNoise(float2(y * 41.0, seed + 9.0)) - 0.5) * 0.025;
+            }
+
+            // Lightning: a jagged line from the clouds to the horizon with two forks, and a glow around it.
+            float Lightning(float3 d, float pixel)
+            {
+                float turn = atan2(d.x, d.z) - _Bolt.x, y = d.y / 0.42;
+                turn -= 6.2831853 * floor(turn / 6.2831853 + 0.5);
+                float path = Wander(y, _Bolt.y), wide = 0.0016 + 0.0016 * saturate(y), off = abs(turn - path);
+                float sum = saturate((wide - off) / pixel + 0.5) + 0.22 * exp(-off * 45.0);
+                for (int k = 0; k < 2; k++)
+                {
+                    float from = 0.8 - 0.3 * k, fall = from - y, side = k == 0 ? 1.0 : -1.0;
+                    float fork = abs(turn - path - side * fall * 0.42 - (Wander(y, _Bolt.y + 20.0 + k) - Wander(from, _Bolt.y + 20.0 + k)) * 0.6);
+                    sum += step(0.0, fall) * smoothstep(0.42, 0.1, fall) * (saturate((wide * 0.55 - fork) / pixel + 0.5) * 0.8 + 0.08 * exp(-fork * 60.0));
+                }
+                return sum * smoothstep(-0.3, 0.02, y) * smoothstep(1.0, 0.8, y);
             }
 
             float Hash3(float3 p)
@@ -246,7 +269,7 @@ Shader "StoryMaker/Sky"
                 // Sun and moon
                 float s = dot(d, normalize(_SunDir.xyz)), m = dot(d, normalize(_MoonDir.xyz));
                 float above = saturate(d.y * 20.0 + 0.6);
-                col += _SunColor.rgb * (pow(saturate(s), 1400.0) * 9.0 + pow(saturate(s), 60.0) * 0.22 + pow(saturate(s), 7.0) * 0.1) * above * (1.0 - _Clouds * 0.7);
+                col += _SunColor.rgb * (pow(saturate(s), 1400.0) * 9.0 + pow(saturate(s), 60.0) * 0.22 + pow(saturate(s), 7.0) * 0.1) * above * (1.0 - _Clouds * 0.7 - pow(_Clouds, 4.0) * 0.3);
                 col += float3(0.75, 0.82, 1.0) * (smoothstep(0.99955, 0.9997, m) * 0.9 + pow(saturate(m), 220.0) * 0.12) * _Stars * above;
 
                 // Two layers of drifting cloud
@@ -260,6 +283,7 @@ Shader "StoryMaker/Sky"
                     col = lerp(col, lit, cover * 0.92);
                 }
                 col += _Flash * float3(0.7, 0.78, 1.0) * (0.25 + 0.75 * up);
+                if (_Flash > 0.002) col += Lightning(d, pixel) * saturate(_Flash * 2.5) * float3(1.7, 1.8, 2.2);
                 return half4(col, 1.0);
             }
             ENDHLSL

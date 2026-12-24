@@ -258,7 +258,7 @@ namespace StoryMaker
                 b.P("Moon lander", -9.2f, 0, 1.6f, 25); b.P("Space flag", -5.4f, 0, 5.8f, -10); b.P("Moon rover", 6.6f, 0, 4.6f, -35); b.P("Fuel tanks", -7.6f, 0, -6.4f, 40); b.P("Satellite dish", 5.6f, 0, -9); foreach (var x in At(-11.4f, -6.8f, -2.2f)) b.P("Solar panel", x, 0, -10.6f); b.P("Supply crate", 2.7f, 0, 3.6f, 12);
                 b.P("Moon crater", 11.6f, 0, 8.6f); b.P("Moon crater", -3, 0, 12, 60); b.P("Moon rocks", 12.6f, 0, 2, 30); b.P("Moon rocks", -12.4f, 0, 8, 120); b.P("Moon rocks", 9.8f, 0, -10, 200);
             });
-            Places[Places.Count - 1].backdrop = "Moon hills";
+            Places[Places.Count - 1].backdrop = new[] { ("Moon hills", Vector3.zero) };
         }
     }
 }

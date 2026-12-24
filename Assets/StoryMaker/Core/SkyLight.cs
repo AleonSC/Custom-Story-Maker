@@ -58,11 +58,11 @@ namespace StoryMaker
             s.zenith = Mix(s.zenith, env.skyTint); s.horizon = Mix(s.horizon, env.skyTint); s.ambientSky = Mix(s.ambientSky, env.skyTint);
 
             // Heavy cloud flattens everything towards grey.
-            var grey = L(C("#0B0F1A"), C("#8E99A6"), day);
+            var grey = L(C("#121723"), C("#8E99A6"), day);
             s.zenith = L(s.zenith, grey, overcast * 0.85f); s.horizon = L(s.horizon, L(grey, Color.white, 0.12f * day), overcast * 0.8f);
-            s.ambientSky = L(s.ambientSky, L(grey, C("#525F84"), 1 - day), overcast * 0.5f);
+            s.ambientSky = L(s.ambientSky, L(grey, C("#5A606E"), 1 - day), overcast * 0.6f); s.ambientSide = L(s.ambientSide, L(C("#949A9F"), C("#474C58"), 1 - day), overcast * 0.6f);
             s.clouds = Mathf.Clamp01(env.clouds + overcast * (1.05f - env.clouds));
-            s.cloud = L(L(L(C("#1C2338"), Color.white, day), C("#FFC9A3"), dusk * 0.7f), L(C("#0E121C"), C("#7D8792"), day), overcast * 0.8f);
+            s.cloud = L(L(L(C("#1C2338"), Color.white, day), C("#FFC9A3"), dusk * 0.7f), L(C("#181E2B"), C("#7D8792"), day), overcast * 0.8f);
             s.stars = Mathf.Clamp01(1f - day * 1.6f) * (1 - overcast);
 
             bool sunUp = elevation > -2.5f;

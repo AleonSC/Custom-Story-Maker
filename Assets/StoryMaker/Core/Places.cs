@@ -10,7 +10,7 @@ namespace StoryMaker
         public string piece;
         public Vector3 start; public float yaw;
         public Action<EnvironmentDef> mood;
-        public string backdrop;     // a set piece of far-off scenery that comes with the new scene
+        public (string piece, Vector3 at)[] backdrop;     // far-off scenery that comes with the new scene
     }
 
     /// <summary>Whole furnished settings to drop into a scene or to start one from.</summary>
@@ -233,6 +233,8 @@ namespace StoryMaker
                 b.P("Bed", -4, 0.1f, -3.1f); b.P("Drawers", -2.3f, 0.1f, -3.95f).scale = V(0.8f, 0.8f, 0.9f); b.P("Wardrobe", -4.7f, 0.1f, -0.6f, 180); b.P("Bathtub", 0.65f, 0.12f, -2.7f).scale = V(0.95f, 1, 0.95f); b.P("Toilet", -0.7f, 0.12f, -3.85f); b.P("Bathroom sink", -0.92f, 0.12f, -2.2f, 90); b.S("Cube", V(0, 0.11f, -2.285f), V(2.27f, 0.02f, 4.04f), White, "Tiles"); b.Picture(-4.6f, 1.8f, -0.1f, 0, 0.8f, 0.9f, "#7FA9C9"); b.Clock(1.27f, 2.2f, -1.6f, 90); b.Pane("Wall with window", V(2.95f, 0.1f + h / 2, 4.4f), 5.1f, h);
                 var roof = b.FlatRoof(w, d, h + 0.1f, "#D5D2C8"); foreach (var (x, z, p) in new[] { (-3, 2, 4f), (3.2f, 1.4f, 4f), (3.4f, -2.6f, 3f), (-3.4f, -2.2f, 3f), (0.1f, -2.2f, 2.5f) }) { b.S("Dome", V(x, -0.08f, z), V(0.5f, 0.16f, 0.5f), "#FFF1D6", "Plain", V(180, 0, 0), roof).Glow(1.5f).Ghost(); b.Add(Make.Light(V(x, h - 0.4f, z), "#FFE6C0", p, 7)); }
             });
+
+            AddPenthouse();
 
             Place("Classroom", V(3.1f, 0.1f, 1), 200, Inside, b =>
             {

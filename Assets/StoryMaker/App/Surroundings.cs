@@ -7,7 +7,7 @@ namespace StoryMaker
     public sealed class Surroundings
     {
         static readonly int Zenith = Shader.PropertyToID("_Zenith"), Horizon = Shader.PropertyToID("_Horizon"), Below = Shader.PropertyToID("_Below"), SunColor = Shader.PropertyToID("_SunColor"), CloudColor = Shader.PropertyToID("_CloudColor"),
-            SunDir = Shader.PropertyToID("_SunDir"), MoonDir = Shader.PropertyToID("_MoonDir"), CloudAmount = Shader.PropertyToID("_Clouds"), Stars = Shader.PropertyToID("_Stars"), Drift = Shader.PropertyToID("_Drift"), Flash = Shader.PropertyToID("_Flash"),
+            SunDir = Shader.PropertyToID("_SunDir"), MoonDir = Shader.PropertyToID("_MoonDir"), CloudAmount = Shader.PropertyToID("_Clouds"), Stars = Shader.PropertyToID("_Stars"), Drift = Shader.PropertyToID("_Drift"), Flash = Shader.PropertyToID("_Flash"), Bolt = Shader.PropertyToID("_Bolt"),
             Space = Shader.PropertyToID("_Space"), Planet = Shader.PropertyToID("_Planet"), PlanetSize = Shader.PropertyToID("_PlanetSize"), PlanetDir = Shader.PropertyToID("_PlanetDir");
 
         readonly Transform root;
@@ -18,7 +18,7 @@ namespace StoryMaker
         ParticleSystem weather; string weatherKind = "";
         EnvironmentDef env = new EnvironmentDef();
         float overcast, mist, drift, flash, nextFlash = 6f, probeWait;
-        Color probeColor; bool settled;
+        Color probeColor; bool settled; Vector4 bolt;
         float hourFrom, hourTo, hourTime = 1f, hourLength = 1f;
 
         public float Hour { get; private set; } = 14f;
@@ -118,6 +118,14 @@ namespace StoryMaker
         public static void Gravity(float amount) => Physics.gravity = new Vector3(0, -14f * Mathf.Clamp(amount, 0.05f, 3f), 0);
         public void ChangeGravity(float amount) { env.gravity = amount; Gravity(amount); }
 
+        /// <summary>A bolt of lightning somewhere ahead of the viewer, with its thunder.</summary>
+        public void Strike()
+        {
+            var cam = Camera.main;
+            flash = 1f; bolt = new Vector4(((cam != null ? cam.transform.eulerAngles.y : 0f) + Random.Range(-40f, 40f)) * Mathf.Deg2Rad, Random.Range(0f, 90f), 0, 0);
+            if (sounds) AudioBank.Play("Thunder", 0.5f, Random.Range(0.8f, 1.1f));
+        }
+
         public void ChangeWeather(string w) { env.weather = w; Set(env, false); }
 
         // ---- Every frame ----
@@ -134,8 +142,7 @@ namespace StoryMaker
             drift += dt * (env.weather == "Storm" ? 2.2f : 0.6f);
             if (env.weather == "Storm" && dt > 0f && (nextFlash -= dt) <= 0f)
             {
-                nextFlash = Random.Range(5f, 16f); flash = 1f;
-                if (sounds) AudioBank.Play("Thunder", 0.5f, Random.Range(0.8f, 1.1f));
+                nextFlash = Random.Range(5f, 16f); Strike();
             }
             flash = Mathf.MoveTowards(flash, 0f, dt * 2.4f);
             if (weather != null) weather.transform.position = viewer + Vector3.up * (weatherKind == "Snow" ? 11f : 14f);
@@ -156,7 +163,7 @@ namespace StoryMaker
             sky.SetColor(Zenith, s.zenith); sky.SetColor(Horizon, Color.Lerp(s.horizon, s.fog, Mathf.Clamp01(s.fogDensity * 18f))); sky.SetColor(Below, Color.Lerp(s.below, s.fog, Mathf.Clamp01((env.sky == "Space" ? 0f : 0.35f) + s.fogDensity * 18f)));
             sky.SetColor(SunColor, s.light); sky.SetColor(CloudColor, s.cloud);
             sky.SetVector(SunDir, s.toSun); sky.SetVector(MoonDir, s.toMoon);
-            sky.SetFloat(CloudAmount, s.clouds); sky.SetFloat(Stars, s.stars); sky.SetFloat(Drift, drift); sky.SetFloat(Flash, strike);
+            sky.SetFloat(CloudAmount, s.clouds); sky.SetFloat(Stars, s.stars); sky.SetFloat(Drift, drift); sky.SetFloat(Flash, strike); sky.SetVector(Bolt, bolt);
             bool space = env.sky == "Space";
             sky.SetFloat(Space, space ? 1f : 0f); sky.SetFloat(Planet, space ? Mathf.Max(0, System.Array.IndexOf(SkyLight.Planets, env.planet)) : 0f);
             sky.SetFloat(PlanetSize, Mathf.Clamp(env.planetSize, 1f, 150f) * 0.5f * Mathf.Deg2Rad); sky.SetVector(PlanetDir, SkyLight.Towards(env.planetYaw, env.planetHeight));

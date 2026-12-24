@@ -141,6 +141,28 @@ namespace StoryMaker.Tests
         }
 
         [Test]
+        public void PenthouseIsHighAboveTheCityInAStorm()
+        {
+            var sc = StoryFactory.NewScene("Up there", "Penthouse");
+            Assert.AreEqual("Storm", sc.env.weather); Assert.IsFalse(sc.env.ground);
+            // The building underneath ends where the floor begins, and nothing far away can be bumped into.
+            var tower = sc.objects.Find(o => o.name == "High-rise"); float top = float.MinValue;
+            foreach (var o in sc.objects.Where(o => o.parent == tower.id && o.shape != null)) { var at = Xf.World(sc.objects, o); foreach (var v in ShapeLibrary.Get(o.shape.shape).Mesh.v) top = Mathf.Max(top, at.Point(v).y); }
+            Assert.AreEqual(0, top, 0.05f);
+            var city = sc.objects.Find(o => o.name == "City skyline"); Assert.Less(city.pos.y, -60);
+            Assert.IsFalse(sc.objects.Exists(o => o.parent == city.id && o.shape != null && o.shape.solid));
+        }
+
+        [Test]
+        public void OnlyRaindropsAreSeeThrough()
+        {
+            foreach (var n in TextureGen.Names) { var px = TextureGen.Make(n).albedo; Assert.AreEqual(n == "Raindrops", System.Array.Exists(px, c => c.a < 250), n); }
+            // Most of a tower is dark, with some windows lit.
+            var t = TextureGen.Make("Window lights").albedo; float lit = t.Count(c => c.r > 110) / (float)t.Length;
+            Assert.Greater(lit, 0.05f); Assert.Less(lit, 0.3f);
+        }
+
+        [Test]
         public void SpaceSuitGoesOnOnce([Values("Male", "Female")] string body)
         {
             var c = body == "Male" ? CharacterCatalog.BaseMale() : CharacterCatalog.BaseFemale();

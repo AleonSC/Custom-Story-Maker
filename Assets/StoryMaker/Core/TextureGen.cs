@@ -16,7 +16,7 @@ namespace StoryMaker
         public static readonly string[] Names =
         {
             "Plain", "Grass", "Dirt", "Sand", "Snow", "Stone", "Cobblestone", "Bricks", "Concrete", "Plaster", "Planks", "Wood", "Bark", "Shingles", "Tiles",
-            "Checker", "Metal", "Fabric", "Carpet", "Stripes", "Dots", "Leaves", "Water", "Marble", "Moon dust", "Hull panels"
+            "Checker", "Metal", "Fabric", "Carpet", "Stripes", "Dots", "Leaves", "Water", "Marble", "Moon dust", "Hull panels", "Window lights", "Raindrops"
         };
 
         const int Size = 256;
@@ -34,7 +34,7 @@ namespace StoryMaker
                     bump = strength;
                     h[x + y * Size] = height;
                     float v = Mathf.Clamp01(b);
-                    d.albedo[x + y * Size] = new Color(Mathf.Clamp01(v * tint.r), Mathf.Clamp01(v * tint.g), Mathf.Clamp01(v * tint.b), 1);
+                    d.albedo[x + y * Size] = new Color(Mathf.Clamp01(v * tint.r), Mathf.Clamp01(v * tint.g), Mathf.Clamp01(v * tint.b), tint.a);
                 }
             });
             Parallel.For(0, Size, y =>
@@ -120,6 +120,29 @@ namespace StoryMaker
                     bool split = (cx + cy) % 2 == 0; if (split) { id = MathX.Hash01(cx + 5, cy + (fy < 0.5f ? 222 : 223)); fy = Frac(fy * 2); }
                     float ex = Mathf.Min(fx, 1 - fx), ey = Mathf.Min(fy, 1 - fy) * (split ? 0.5f : 1), gap = MathX.Smooth(0.008f, 0.022f, Mathf.Min(ex, ey)), rx = ex - 0.07f, ry = ey - 0.07f, dot = MathX.Smooth(0.02f, 0.012f, Mathf.Sqrt(rx * rx + ry * ry));
                     bump = 4; return (Mathf.Lerp(0.5f, 0.9f + 0.09f * id, gap) - 0.22f * dot, gap * 0.6f - dot * 0.3f, w);
+                }
+                case "Window lights":
+                {
+                    // Sixteen floors of sixteen windows. About a third have someone home, each with its own lamp and curtains.
+                    float x = u * 16, y = v * 16; int cx = MathX.Mod(Mathf.FloorToInt(x), 16), cy = MathX.Mod(Mathf.FloorToInt(y), 16); float fx = Frac(x), fy = Frac(y), id = MathX.Hash01(cx + 231, cy + 5), floor = MathX.Hash01(cy + 232, 9);
+                    float pane = MathX.Smooth(0.12f, 0.2f, fx) * MathX.Smooth(0.88f, 0.8f, fx) * MathX.Smooth(0.2f, 0.28f, fy) * MathX.Smooth(0.86f, 0.78f, fy);
+                    bool on = id < (floor > 0.85f ? 0.75f : 0.3f); float lamp = 0.45f + 0.55f * MathX.Hash01(cx + 7, cy + 233);
+                    bump = 3; return (Mathf.Lerp(0.07f, on ? lamp * (0.75f + 0.25f * fy) : 0.025f, pane), -0.5f * pane, w);
+                }
+                case "Raindrops":
+                {
+                    // Drops of three sizes and a few that have started to run. The clear parts are see-through on glass.
+                    float h = 0;
+                    foreach (var (n, seed, few) in new[] { (6, 241, 0.72f), (13, 242, 0.62f), (31, 243, 0.55f) })
+                    {
+                        float x = u * n, y = v * n; int ix = Mathf.FloorToInt(x), iy = Mathf.FloorToInt(y), cx = MathX.Mod(ix, n), cy = MathX.Mod(iy, n);
+                        if (MathX.Hash01(cx + seed, cy) < few) continue;
+                        float r = 0.08f + 0.17f * MathX.Hash01(cx, cy + seed), px = x - ix - 0.5f - 0.5f * (MathX.Hash01(cx + seed, cy + 3) - 0.5f), py = (y - iy - 0.5f - 0.5f * (MathX.Hash01(cx + 3, cy + seed) - 0.5f)) * 0.8f;
+                        h = Mathf.Max(h, Mathf.Sqrt(Mathf.Max(0, 1 - (px * px + py * py) / (r * r))) * (6f / n + 0.25f));
+                    }
+                    float s = u * 7; int col = MathX.Mod(Mathf.FloorToInt(s), 7); float drift = 0.5f + 0.25f * Mathf.Sin((v + MathX.Hash01(col, 244)) * 2 * Mathf.PI) + 0.1f * Mathf.Sin((v * 3 + MathX.Hash01(col, 245)) * 2 * Mathf.PI), run = Frac(v + MathX.Hash01(col, 246));
+                    float trail = MathX.Smooth(0.07f, 0.02f, Mathf.Abs(Frac(s) - drift)) * MathX.Smooth(0.45f, 0.4f, run) * MathX.Smooth(0f, 0.3f, run);
+                    h = Mathf.Max(h, trail * 0.4f); bump = 6; return (1, h * 0.5f, new Color(1, 1, 1, Mathf.Lerp(0.16f, 1, Mathf.Clamp01(h * 1.6f))));
                 }
                 default: bump = 0; return (1, 0, w);
             }

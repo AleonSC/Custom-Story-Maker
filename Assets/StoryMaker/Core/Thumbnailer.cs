@@ -30,7 +30,12 @@ namespace StoryMaker
             var l = new List<Item>();
             foreach (var o in objects)
             {
-                if (o.shape != null) l.Add(new Item { mesh = ShapeLibrary.Get(o.shape.shape).Mesh, xf = Xf.World(objects, o), color = o.shape.surface.color, glow = o.shape.surface.glow });
+                if (o.shape != null)
+                {
+                    // These pictures leave patterns out, so a tower of lit windows gets the colour it has from afar.
+                    var s = o.shape.surface; bool lights = s.pattern == "Window lights"; var c = lights ? Color.Lerp(Hex.Parse("#39414E"), s.color, 0.3f) : s.color; c.a = s.color.a;
+                    l.Add(new Item { mesh = ShapeLibrary.Get(o.shape.shape).Mesh, xf = Xf.World(objects, o), color = c, glow = lights ? 0 : s.glow });
+                }
                 else if (o.effect != null && o.effect.effect == "Fire")
                 {
                     var x = Xf.World(objects, o); x.pos += Vector3.up * 0.3f * o.effect.size; x.scale = new Vector3(0.36f, 0.62f, 0.36f) * o.effect.size;
