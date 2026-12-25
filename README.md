@@ -6,7 +6,7 @@ Build a 3D place, fill it with people, decide what happens, then play it. Everyt
 
 1. Open the project in **Unity 6000.7.1f1** (Unity 6.7).
 2. Press **Play** (or `F9`).
-3. Pick **Start from the sample** or **Start from "Smoke Break"** (drive up, park, talk) to see a finished story, or **New story**.
+3. Pick **Start from the sample** to see a finished story, or **New story**.
 
 To make a standalone app: **Story Maker > Build for this computer...**
 

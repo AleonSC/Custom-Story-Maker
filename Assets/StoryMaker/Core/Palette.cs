@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using static StoryMaker.Make;
 
@@ -28,7 +29,8 @@ namespace StoryMaker
                     break;
                 case "Set pieces":
                     foreach (var p in story.pieces) l.Add(new PaletteEntry { name = p.name, group = "Saved by you", pictureKey = "own:" + p.id, build = () => StoryJson.CopyObjects(p.objects, out _) });
-                    foreach (var p in SetPieces.All) l.Add(p.category == Weapons.Category ? new PaletteEntry { name = p.name, group = "Weapons to pick up", pictureKey = "piece:" + p.name, build = () => SetPieces.PickUp(p.name) } : new PaletteEntry { name = p.name, group = p.category, pictureKey = (p.category == SetPieces.PlaceCategory ? "place:" : "piece:") + p.name, build = p.build });
+                    // Every section once, wherever its pieces were added.
+                    foreach (var p in SetPieces.All.GroupBy(p => p.category).SelectMany(g => g)) l.Add(p.category == Weapons.Category ? new PaletteEntry { name = p.name, group = "Weapons to pick up", pictureKey = "piece:" + p.name, build = () => SetPieces.PickUp(p.name) } : new PaletteEntry { name = p.name, group = p.category, pictureKey = (p.category == SetPieces.PlaceCategory ? "place:" : "piece:") + p.name, build = p.build });
                     break;
                 case "People":
                     foreach (var c in story.characters) l.Add(new PaletteEntry { name = c.name, group = "Your characters", pictureKey = "person:" + c.id, build = () => One(NewPerson(c)) });

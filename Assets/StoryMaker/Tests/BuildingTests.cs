@@ -79,6 +79,10 @@ namespace StoryMaker.Tests
         {
             CollectionAssert.AllItemsAreUnique(ShapeLibrary.All.Select(s => s.name));
             CollectionAssert.AllItemsAreUnique(SetPieces.All.Select(p => p.name));
+            // One heading for each section, and what goes with smoking is among the props.
+            var l = Palette.Entries("Set pieces", StoryFactory.Blank()); Assert.AreEqual(SetPieces.All.Count, l.Count);
+            CollectionAssert.AllItemsAreUnique(l.Where((e, i) => i == 0 || l[i - 1].group != e.group).Select(e => e.group));
+            foreach (var n in new[] { "Crate", "Cigarette", "Lighter", "Ashtray", "Cigarette machine" }) Assert.AreEqual("Props", l.Find(e => e.name == n).group, n);
         }
 
         [Test]
@@ -162,6 +166,17 @@ namespace StoryMaker.Tests
             m.AddScene("City 2", "Neon street"); Assert.AreEqual(cast, m.story.characters.Count);
         }
         const float Walk = 0.16f;
+
+        [Test]
+        public void NeonStreetCanBeDrivenFromEndToEnd()
+        {
+            var o = StoryFactory.NewScene("City", "Neon street").objects;
+            var roads = o.Where(x => x.name == "Road" && x.shape.solid).Select(x => (at: Xf.World(o, x).pos, half: x.scale * 0.5f)).ToList();
+            foreach (float z in new[] { -1.7f, 1.7f }) for (float x = -200; x <= 200; x++) Assert.IsTrue(roads.Exists(r => Mathf.Abs(x - r.at.x) <= r.half.x && Mathf.Abs(z - r.at.z) <= r.half.z && Mathf.Abs(r.at.y + r.half.y - 0.06f) < 0.01f), "No road at " + x);
+            Assert.IsTrue(o.Exists(x => x.drive != null && PropMoves.Alone(x) == null && x.pos.y < 1), "A parked car to take");
+            // Pathfinding covers everything solid, so the far side of the city stays out of it.
+            Assert.Less(o.Where(x => x.shape != null && x.shape.solid).Max(x => Mathf.Abs(Xf.World(o, x).pos.z)), 25);
+        }
 
         [Test]
         public void EveryBuildingInTheNeonStreetHasARoof()
