@@ -143,15 +143,12 @@ namespace StoryMaker.Tests
         }
 
         [Test]
-        public void NeonStreetHasRoomsTrafficAndSomeoneSmokingInTheAlley()
+        public void NeonStreetHasRoomsAndTraffic()
         {
             var m = new EditorModel(StoryFactory.Blank()); var sc = m.AddScene("City", "Neon street"); int cast = m.story.characters.Count;
             Assert.AreEqual("Rain", sc.env.weather);
-            var she = sc.objects.Find(o => o.name == "Woman smoking"); Assert.IsTrue(Smoking.Is(she.actor.anim)); Assert.AreEqual("Nyx", m.story.Character(she.actor.design).name); Assert.AreEqual("", she.parent);
-            // Something keeps the rain off her, and there is a wall close behind her.
+            Assert.IsFalse(sc.objects.Exists(o => o.actor != null && Smoking.Is(o.actor.anim)), "Nobody smokes here");
             var boxes = sc.objects.Where(o => o.shape != null && o.shape.solid).Select(o => { var at = Xf.World(sc.objects, o); var v = ShapeLibrary.Get(o.shape.shape).Mesh.v.ConvertAll(at.Point); return (o.name, min: new Vector3(v.Min(q => q.x), v.Min(q => q.y), v.Min(q => q.z)), max: new Vector3(v.Max(q => q.x), v.Max(q => q.y), v.Max(q => q.z))); }).ToList();
-            bool In((string name, Vector3 min, Vector3 max) b, Vector3 p, float r) => p.x > b.min.x - r && p.x < b.max.x + r && p.y > b.min.y - r && p.y < b.max.y + r && p.z > b.min.z - r && p.z < b.max.z + r;
-            Assert.IsTrue(boxes.Exists(b => b.min.y > she.pos.y + 1.8f && In(b, new Vector3(she.pos.x, (b.min.y + b.max.y) / 2, she.pos.z), 0))); Assert.IsTrue(boxes.Exists(b => In(b, she.pos + new Vector3(-0.3f, 1.2f, 0), 0.05f)));
             // From the start into every room, and into the bar from the alley.
             foreach (var way in new[] { new[] { (0f, -6.4f), (0, 5), (-13.4f, 5.4f), (-13.4f, 9.6f), (-13.4f, 12.2f) }, new[] { (0f, 5f), (-7, 6), (-7, 13.6f) }, new[] { (0f, 5f), (5.2f, 6), (5.2f, 9) }, new[] { (0f, 5f), (0.7f, 8), (0.7f, 12.8f), (4, 12.8f) }, new[] { (0f, -6.4f), (-5, -6.4f), (-5, -10.4f) } })
                 for (int i = 0; i + 1 < way.Length; i++) for (float t = 0; t <= 1; t += 0.02f)

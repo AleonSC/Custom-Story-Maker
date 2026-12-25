@@ -4,7 +4,7 @@ namespace StoryMaker
 {
     /// <summary>
     /// A street in the rain at night, in a city of the future. Along it are a noodle bar, an arcade, a bar and a robot doctor to walk into,
-    /// and an alley where someone leans on the wall and smokes. Cars drive past and fly over. The street runs along X.
+    /// and an alley with a side door to the bar. Cars drive past and fly over. The street runs along X.
     /// </summary>
     public static partial class SetPieces
     {
@@ -78,9 +78,7 @@ namespace StoryMaker
                 b.S("Cube", V(2.05f, 2.35f, 10.3f), V(0.1f, 0.5f, 0.9f), Steel, "Stripes").Tiling(0.25f).Shiny(0.6f, 0.6f).Named("Air vent"); b.Words("GHOSTS\nWELCOME", V(2.08f, 1.9f, 15.75f), 0.27f, Violet).rot = V(0, -90, -4);
                 foreach (var (y, z, c) in new[] { (4.5f, 8.7f, "#FF4A36"), (5.1f, 14.2f, Amber) }) { b.Rod("Cylinder", V(-2.1f, y, z), V(0, y - 0.35f, z + 0.1f), 0.03f, Ink).Ghost().Named("Line"); b.Rod("Cylinder", V(0, y - 0.35f, z + 0.1f), V(2.1f, y, z + 0.2f), 0.03f, Ink).Ghost().Named("Line"); foreach (var s in Both) b.S("Sphere", V(0.85f * s, y - 0.42f, z + 0.1f), V(0.32f, 0.36f, 0.32f), c).Glow(1.5f).Ghost().Named("Lantern"); }
                 b.S("Cube", V(0.1f, Walk + 0.002f, 14), V(0.16f, 0.006f, 12.4f), Ink, "Metal").Shiny(0.9f, 0.6f).Ghost().Named("Drain"); b.Shine(-0.95f, Walk, 10.5f, 1.8f, 2.4f, "#FFC27A"); b.Shine(1.05f, Walk, 12.8f, 1.7f, 2.2f, Pink);
-                // She leans on the wall under a lamp, out of the rain below the fire escape.
-                b.S("Rounded cube", V(-1.97f, 2.75f, 10.6f), V(0.12f, 0.12f, 0.5f), "#FFD9A0").Glow(2.6f).Named("Wall lamp"); b.Add(Make.Light(V(-1.5f, 2.6f, 10.6f), "#FFC27A", 5, 6, "", 0.12f)); var she = ReadyPeople.Make("Nyx", V(-1.8f, Walk, 10.6f), 90); she.name = "Woman smoking"; b.Add(she);
-                b.Butt(V(-1.2f, Walk, 10.2f), 40); b.Butt(V(-1.35f, Walk, 10.95f), 200);
+                b.S("Rounded cube", V(-1.97f, 2.75f, 10.6f), V(0.12f, 0.12f, 0.5f), "#FFD9A0").Glow(2.6f).Named("Wall lamp"); b.Add(Make.Light(V(-1.5f, 2.6f, 10.6f), "#FFC27A", 5, 6, "", 0.12f));
 
                 // ---- Traffic ----
                 Drives(b.P("Neon car", -14, 0.06f, -1.7f, 90), -100, 128, 11).name = "Car driving by"; var other = b.P("Neon car", 24, 0.06f, 1.7f, -90); Drives(other, -90, 138, 13).name = "Car driving by"; int first = b.list.IndexOf(other); for (int i = first; i < b.list.Count; i++) { var o = b.list[i]; if (o.light != null) o.light.color = C(Amber); else if (o.shape != null && (o.name == "Light strip" || o.name == "Hubs" || o.name == "Underglow")) { float a = o.shape.surface.color.a; var c = C(Amber); c.a = a; o.shape.surface.color = c; } }
