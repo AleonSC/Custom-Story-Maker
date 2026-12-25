@@ -641,7 +641,7 @@ namespace StoryMaker
                 foreach (var o in all.Values)
                 {
                     if (o == f || o.p.down || !(Against(p, o.p) || how == "Help the player" && o.foe != null && o.foe.IsPlayer && o.scared <= 0f)) continue;
-                    float d = Vector3.Distance(o.p.t.position, p.t.position);
+                    float d = Vector3.Distance(o.p.t.position, p.t.position) * (o.p.IsPlayer && s.torch.Dark ? 2f : 1f);      // harder to make out without their light
                     if (d < near && Sees(f, o.p, sight, true)) { near = d; best = o.p; }
                 }
                 if (best != null)

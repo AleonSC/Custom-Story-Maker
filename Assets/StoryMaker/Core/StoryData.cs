@@ -52,6 +52,7 @@ namespace StoryMaker
         public float regen;               // health a second, once nothing has hurt the player for a while
         public string weapon = "";        // the item in their hands at the start
         public bool canPunch;             // can fight with no weapon in hand
+        public bool flashlight;           // carries a light they can switch on and off
         public string healthBar = "When it matters";    // one of Fighting.HealthBars
         public string onDefeat = "Try again";           // one of Fighting.PlayerDefeats
     }

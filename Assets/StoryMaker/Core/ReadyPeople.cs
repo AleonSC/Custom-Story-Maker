@@ -39,6 +39,20 @@ namespace StoryMaker
                 Part(d, "Metal arm", "Rounded cylinder", "Left forearm", V(0, -0.12f, 0), default, V(0.085f, 0.24f, 0.085f), "#A8B0BC", 0).metallic = 0.9f; Part(d, "Arm light", "Ring", "Left forearm", V(0, -0.06f, 0), default, V(0.1f, 0.03f, 0.1f), "#38E08C", 2);
                 return d;
             }),
+            ("Pale woman", "Idle", () =>
+            {
+                // Too tall, too thin, arms too long, and eyes with nothing in them.
+                var d = CharacterCatalog.BaseFemale("Pale woman");
+                Look(d, "Long", "Robe", "None", "Barefoot", "#0E0D10", "#94938A", "#94938A", "#111111"); d.colors["skin"] = C("#A9B2B0"); d.colors["lips"] = C("#3A2A2E"); d.colors["eyes"] = C("#E8ECEC"); d.nameColor = C("#B9C8CC"); d.voice = 0.62f;
+                foreach (var (key, value) in new[] { ("height", 0.9f), ("build", -0.9f), ("armLength", 1f), ("handSize", 0.7f), ("neckLength", 0.7f), ("neckSize", -0.5f), ("shoulders", -0.4f), ("chest", -0.9f), ("waist", -0.8f), ("hips", -0.9f), ("belly", -0.8f), ("legLength", 0.7f), ("armSize", -0.6f), ("fit", -0.7f), ("cheeks", -0.9f), ("jaw", -0.6f), ("eyeSize", 0.6f), ("mouthWidth", 0.8f), ("browSize", -1f), ("lashes", 0f), ("hairLength", 1f), ("hairVolume", 0.3f), ("sleeves", 0.6f) }) d.sliders[key] = value;
+                foreach (var s in new[] { -1f, 1f })
+                {
+                    Part(d, "Hollow eye", "Sphere", "Head", V(0.033f * s, 0.106f, 0.079f), V(0, 14 * s, 0), V(0.05f, 0.04f, 0.028f), "#0B0808", 0).smooth = 0; Part(d, "Glint", "Sphere", "Head", V(0.032f * s, 0.104f, 0.0935f), default, V(0.007f, 0.007f, 0.003f), "#E8F2F2", 1.2f);
+                    foreach (var (x, y, z, w, h, a) in new[] { (0.052f, 0.015f, 0.09f, 0.026f, 0.4f, 1f), (0.068f, -0.03f, 0.082f, 0.034f, 0.46f, 3f), (0.086f, -0.05f, 0.062f, 0.04f, 0.52f, 5f) }) Part(d, "Hair in her face", "Capsule", "Head", V(x * s, y, z), V(-3, 0, a * s), V(w, h, 0.024f), "#0E0D10", 0).smooth = 0.4f;
+                }
+                Part(d, "Long hair", "Dust sheet", "Chest", V(0, 0.02f, -0.095f), V(4, 0, 0), V(0.21f, 0.72f, 0.08f), "#0E0D10", 0).smooth = 0.4f;
+                return d;
+            }),
         };
 
         static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);

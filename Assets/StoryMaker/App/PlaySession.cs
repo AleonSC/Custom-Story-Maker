@@ -23,7 +23,7 @@ namespace StoryMaker
         }
 
         /// <summary>A moment to come back to after being defeated.</summary>
-        public sealed class Checkpoint { public string story, sceneId; public StorySave save; public Dictionary<string, PropMoves.Run> moves; public Vector3 at; public float yaw; public string car; public bool firstPerson, begun; }
+        public sealed class Checkpoint { public string story, sceneId; public StorySave save; public Dictionary<string, PropMoves.Run> moves; public Vector3 at; public float yaw; public string car; public bool firstPerson, begun, torch, lit; }
 
         public readonly Story story;
         public readonly World world;
@@ -33,6 +33,7 @@ namespace StoryMaker
         public readonly CameraDirector camera;
         public readonly Combat combat;
         public readonly Driving driving;
+        public readonly Torch torch;
         public Navigator nav { get; private set; }
         public bool Paused { get; private set; }
 
@@ -63,6 +64,7 @@ namespace StoryMaker
             player = new PlayerControl(this, story.Character(story.player.design) ?? (story.characters.Count > 0 ? story.characters[0] : CharacterCatalog.BaseMale("Player"))) { firstPerson = from != null ? from.firstPerson : story.player.firstPerson };
             runner = new StoryRunner(story, this);
             combat = new Combat(this); driving = new Driving(this);
+            torch = new Torch(this) { owned = from != null ? from.torch : story.player.flashlight, on = from != null ? from.lit : story.player.flashlight };
             if (from != null)
             {
                 runner.Restore(from.save);
@@ -118,7 +120,7 @@ namespace StoryMaker
         Checkpoint saved;
         Checkpoint Remember(bool begun) => story.player.onDefeat != "Try again" ? null : new Checkpoint
         {
-            story = StoryJson.ToJson(story), save = runner.Save(), moves = PropMoves.Save(story), sceneId = scene.id, at = player.go.transform.position, yaw = player.go.transform.eulerAngles.y, car = driving.car?.data.id, firstPerson = player.firstPerson, begun = begun
+            story = StoryJson.ToJson(story), save = runner.Save(), moves = PropMoves.Save(story), sceneId = scene.id, at = player.go.transform.position, yaw = player.go.transform.eulerAngles.y, car = driving.car?.data.id, firstPerson = player.firstPerson, torch = torch.owned, lit = torch.on, begun = begun
         };
 
         void Meet(ObjectView v)
@@ -244,6 +246,7 @@ namespace StoryMaker
                 return;
             }
             camera.Tick(d, !Paused && !ended && !runner.DialogueOpen && !Moving && !runner.controlsLocked && !runner.InCutscene);
+            torch.Tick(d);
             hud.Bars(camera.Bars); hud.Fade(skipping ? Color.black : fade);
             bool playing = camera.OnPlayer && !runner.DialogueOpen && !ended && !Moving && !fallen;
             if (player.firstPerson && playing && !camera.Blending && !driving.On) player.person.view.InView(Camera.main.transform, 1f);
@@ -381,6 +384,7 @@ namespace StoryMaker
                 else if (usable != null) runner.Interact(usable.data.id);
                 else if (ride != null) driving.GetIn(ride);
             }
+            if (Keys.Torch && !runner.PlayerFrozen && !Moving && !ended && !driving.On) torch.Switch();
             if (Keys.SwapView && !runner.PlayerFrozen && camera.OnPlayer) player.firstPerson = !player.firstPerson;
         }
 
@@ -820,6 +824,7 @@ namespace StoryMaker
                     if (camera.OnPlayer && fade.a > 0.5f) camera.Snap(driving.Heading);
                     break;
                 }
+                case "flashlight": torch.owned = a.Str("state") != "Taken away"; torch.on = a.Str("state") == "On"; break;
                 case "view": player.firstPerson = a.Str("view") == "First person"; break;
 
                 case "camera":

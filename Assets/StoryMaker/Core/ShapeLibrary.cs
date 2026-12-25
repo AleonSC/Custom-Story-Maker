@@ -102,6 +102,8 @@ namespace StoryMaker
             Add("Building", "Shop front frame", V(12, 3.6f, 0.4f), 1, ShopFrontFrame);
             Add("Building", "Stepped tower", V(12, 30, 12), 1, () => Lathe(Around(P(0, -H), P(H, -H), P(H, 0.12f), P(0.485f, 0.12f), P(0.485f, 0.112f), P(0.4f, 0.112f), P(0.4f, 0.34f), P(0.385f, 0.34f), P(0.385f, 0.332f), P(0.27f, 0.332f), P(0.27f, 0.45f), P(0.255f, 0.45f), P(0.255f, 0.442f), P(0.02f, 0.442f), P(0.012f, H), P(0, H)), 4, 45));
             Add("Building", "Fluted pillar", V(0.7f, 3, 0.7f), 30, FlutedPillar);
+            Add("Building", "Door frame", V(1.3f, 2.3f, 0.24f), 1, () => Boxes(-H, -H, -0.425f, H, 0.425f, -H, H, H, -0.425f, 0.456f, 0.425f, H));
+            Add("Building", "Bookcase", V(1.2f, 2, 0.38f), 1, Bookcase);
 
             // ---- Prisms ----
             Add("Prisms", "Triangle", V(1, 1, 0.3f), 1, () => Extrude(null, P(-H, -H), P(H, -H), P(0, H)));
@@ -158,6 +160,13 @@ namespace StoryMaker
                 P(0, -H), P(0.4f, -H), P(0.36f, -0.45f), P(0.1f, -0.38f), P(0.07f, -0.08f), P(0.3f, 0.02f), P(0.46f, 0.2f), P(H, H), P(0.45f, H), P(0.4f, 0.2f), P(0.25f, 0.08f), P(0, 0.06f) }, 24));
             Add("Decor", "Boat hull", V(1.4f, 0.6f, 3.2f), 50, BoatHull);
 
+            AddFitted("Decor", "Bare tree", V(3.6f, 5.4f, 3.4f), 60, BareTree);
+            AddFitted("Decor", "Ring of pines", V(60, 8, 60), 40, RingOfPines);
+            AddFitted("Decor", "Cobweb", V(0.9f, 0.9f, 0.04f), 1, Cobweb);
+            AddFitted("Decor", "Handprint", V(0.17f, 0.2f, 0.01f), 40, Handprint);
+            Add("Decor", "Dust sheet", V(1, 0.7f, 1), 60, DustSheet);
+            AddFitted("Decor", "Spoked wheel", V(0.6f, 0.05f, 0.6f), 40, SpokedWheel);
+
             // ---- Goods: many small things in one shape, for filling shelves ----
             AddRow("Row of boxes", V(1.2f, 0.3f, 0.3f), 1, RowOfBoxes);
             AddRow("Row of bottles", V(1, 0.3f, 0.125f), 40, () => RowOf(new[] { P(0, -0.15f), P(0.056f, -0.15f), P(0.056f, 0.03f), P(0.05f, 0.06f), P(0.022f, 0.09f), P(0.022f, 0.15f), P(0, 0.15f) }, 0));
@@ -179,6 +188,113 @@ namespace StoryMaker
             }
             return m;
         });
+
+        /// <summary>The same for a shape that isn't centred: its own outside measure becomes the usual box.</summary>
+        static void AddFitted(string category, string name, Vector3 size, float smoothing, Func<MeshData> build) => Add(category, name, size, 0, () =>
+        {
+            var m = build().Smooth(smoothing); Vector3 lo = m.v[0], hi = lo;
+            foreach (var p in m.v) { lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); }
+            Vector3 mid = (lo + hi) / 2, full = hi - lo;
+            for (int i = 0; i < m.v.Count; i++)
+            {
+                var p = m.v[i] - mid; m.v[i] = V(p.x / full.x, p.y / full.y, p.z / full.z);
+                m.n[i] = Vector3.Scale(m.n[i], full).normalized;
+            }
+            return m;
+        });
+
+        /// <summary>A round bar from one point to another that may get thinner, closed at both ends.</summary>
+        static MeshData Limb(MeshData m, Vector3 a, Vector3 b, float ra, float rb, int sides)
+        {
+            var along = (b - a).normalized; var side = Vector3.Cross(along, Mathf.Abs(along.y) > 0.9f ? Vector3.right : Vector3.up).normalized; var other = Vector3.Cross(side, along);
+            var from = new Vector3[sides]; var to = new Vector3[sides]; var bar = new MeshData();
+            for (int s = 0; s < sides; s++) { float t = 2 * Mathf.PI * s / sides; var way = side * Mathf.Cos(t) + other * Mathf.Sin(t); from[s] = a + way * ra; to[s] = b + way * rb; }
+            for (int s = 0; s < sides; s++) { int n = (s + 1) % sides; bar.Quad(from[s], to[s], to[n], from[n]); bar.Tri(a, from[s], from[n]); bar.Tri(b, to[n], to[s]); }
+            return m.Append(bar.Outward(), Vector3.zero);
+        }
+
+        static MeshData BareTree()
+        {
+            var m = new MeshData(); var r = new System.Random(12); float F(float k) => ((float)r.NextDouble() * 2 - 1) * k;
+            for (int i = 0; i < 5; i++) { float a = i * 72 * MathX.Deg; Limb(m, V(Mathf.Sin(a) * 0.08f, 0.3f, Mathf.Cos(a) * 0.08f), V(Mathf.Sin(a) * 0.62f, 0.02f, Mathf.Cos(a) * 0.62f), 0.13f, 0.02f, 6); }
+            // Every bough bends a little, then splits in two or three thinner ones.
+            void Grow(Vector3 at, Vector3 way, float thick, float length, int left)
+            {
+                for (int i = 0; i < 2; i++) { var to = at + way * length * 0.5f; Limb(m, at, to, thick, thick * 0.76f, left > 2 ? 9 : 6); at = to; thick *= 0.8f; way = (way + V(F(0.35f), 0.06f, F(0.35f))).normalized; }
+                if (left == 0) return;
+                int n = left == 4 ? 3 : 2; float turn = F(3);
+                for (int i = 0; i < n; i++) { float a = turn + i * 2 * Mathf.PI / n + F(0.5f); Grow(at - way * thick * 0.5f, (way + V(Mathf.Sin(a), 0.12f, Mathf.Cos(a)) * 0.8f).normalized, thick * 0.72f, length * (0.74f + F(0.12f)), left - 1); }
+            }
+            Grow(V(0, 0, 0), V(0.05f, 1, 0.02f).normalized, 0.27f, 1.9f, 4);
+            return m;
+        }
+
+        static MeshData RingOfPines()
+        {
+            // A whole wood in one shape, with a clearing in the middle.
+            var m = new MeshData(); var r = new System.Random(8); float F() => (float)r.NextDouble();
+            for (int i = 0; i < 130; i++)
+            {
+                float a = i * 137.508f * MathX.Deg, far = 27 + 22 * Mathf.Sqrt(F()), k = 0.8f + 0.6f * F(); var at = V(Mathf.Sin(a) * far, 0, Mathf.Cos(a) * far);
+                foreach (var (y, wide, tall) in new[] { (0.9f, 2.3f, 4.2f), (3.2f, 1.8f, 3.8f), (5.4f, 1.2f, 3.6f) }) m.Append(Lathe(new[] { P(0, 0), P(wide * k, 0), P(0, tall * k) }, 9, 40 * F()), at + V(0, y * k, 0));
+                Limb(m, at, at + V(0, 1.4f * k, 0), 0.24f * k, 0.2f * k, 6);
+            }
+            return m;
+        }
+
+        static MeshData Cobweb()
+        {
+            // It hangs in a corner: the threads all start at the top left, and the ones across sag.
+            var m = new MeshData(); var from = V(0, 0, 0); var ends = new Vector3[6];
+            for (int i = 0; i < 6; i++) { float a = i * 18 * MathX.Deg, far = i % 5 == 0 ? 1 : 0.74f + 0.09f * (i % 3); ends[i] = V(Mathf.Sin(a) * far, -Mathf.Cos(a) * far, 0); Limb(m, from, ends[i], 0.004f, 0.003f, 4); }
+            foreach (float k in new[] { 0.22f, 0.38f, 0.54f, 0.7f, 0.86f }) for (int i = 0; i < 5; i++) { Vector3 p = ends[i] * k, q = ends[i + 1] * k, mid = (p + q) * 0.46f; Limb(m, p, mid, 0.0025f, 0.0025f, 4); Limb(m, mid, q, 0.0025f, 0.0025f, 4); }
+            return m;
+        }
+
+        static MeshData Handprint()
+        {
+            MeshData Pad(float x, float y, float w, float h, float turn)
+            {
+                float a = turn * MathX.Deg, c = Mathf.Cos(a), s = Mathf.Sin(a);
+                return Extrude(p => V(p.x, p.y, p.z * 0.01f), Array.ConvertAll(RoundedOutline(-w / 2, -h / 2, w / 2, h / 2, w * 0.48f, w * 0.48f), p => P(x + p.x * c - p.y * s, y + p.x * s + p.y * c)));
+            }
+            var m = Pad(0, 0, 0.082f, 0.084f, 0);
+            foreach (var (x, y, h, turn) in new[] { (-0.035f, 0.083f, 0.062f, 12f), (-0.012f, 0.096f, 0.076f, 4f), (0.012f, 0.094f, 0.072f, -4f), (0.035f, 0.078f, 0.054f, -13f), (0.062f, 0.012f, 0.062f, -50f) }) m.Append(Pad(x, y, 0.019f, h, turn), Vector3.zero);
+            return m;
+        }
+
+        /// <summary>A cloth thrown over something: a soft block whose hem falls in folds.</summary>
+        static MeshData DustSheet()
+        {
+            const int round = 72; var m = new MeshData();
+            var rings = new (float y, float far, float fold)[] { (H, 0.5f, 0), (0.49f, 0.8f, 0), (0.44f, 0.9f, 0), (0.34f, 0.93f, 0.01f), (0.1f, 0.94f, 0.03f), (-0.2f, 0.96f, 0.06f), (-H, 1, 0.1f) };
+            Vector3 At(int i, int s)
+            {
+                float a = 2 * Mathf.PI * (s % round) / round, x = Mathf.Sin(a), z = Mathf.Cos(a), square = Mathf.Pow(Mathf.Pow(Mathf.Abs(x), 7) + Mathf.Pow(Mathf.Abs(z), 7), -1 / 7f);
+                float r = H * rings[i].far * square * (1 - rings[i].fold * (0.5f + 0.5f * Mathf.Cos(a * 14 + Mathf.Sin(a * 3))));
+                return V(x * r, rings[i].y, z * r);
+            }
+            for (int s = 0; s < round; s++)
+            {
+                m.Tri(V(0, H, 0), At(0, s), At(0, s + 1)); m.Tri(V(0, -H, 0), At(rings.Length - 1, s + 1), At(rings.Length - 1, s));
+                for (int i = 0; i + 1 < rings.Length; i++) m.Quad(At(i, s), At(i + 1, s), At(i + 1, s + 1), At(i, s + 1));
+            }
+            return m.Outward();
+        }
+
+        static MeshData SpokedWheel()
+        {
+            var m = Torus(0.47f, 0.03f, 40, 8); for (int i = 0; i < m.v.Count; i++) m.v[i] = V(m.v[i].x, m.v[i].y * 0.06f, m.v[i].z);
+            for (int i = 0; i < 12; i++) { float a = i * 30 * MathX.Deg; Limb(m, V(0, i % 2 == 0 ? 0.02f : -0.02f, 0), V(Mathf.Sin(a) * 0.46f, 0, Mathf.Cos(a) * 0.46f), 0.007f, 0.007f, 5); }
+            return Limb(m, V(0, -0.04f, 0), V(0, 0.04f, 0), 0.05f, 0.05f, 16);
+        }
+
+        static MeshData Bookcase()
+        {
+            var m = Boxes(-H, -H, -0.46f, H, 0.46f, -H, H, H).Box(V(-0.46f, -H, -H), V(0.46f, H, -0.4f));
+            for (int i = 0; i < 5; i++) { float y = -0.48f + i * 0.24f; m.Box(V(-0.46f, y - 0.01f, -0.4f), V(0.46f, y + 0.01f, 0.46f)); }
+            return m;
+        }
 
         static MeshData RowOfBoxes()
         {

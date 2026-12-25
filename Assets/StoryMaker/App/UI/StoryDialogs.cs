@@ -26,6 +26,7 @@ namespace StoryMaker.UI
             box.Add(Ui.ToggleRow("Can run", p.canRun, v => { p.canRun = v; Touch("canrun"); }));
             box.Add(Ui.SliderRow("Running speed", p.runSpeed, 1, 15, v => { p.runSpeed = v; Touch("run"); }, 5.2f));
             box.Add(Ui.ToggleRow("Can jump", p.canJump, v => { p.canJump = v; Touch("canjump"); }));
+            box.Add(Ui.ToggleRow("Has a flashlight", p.flashlight, v => { p.flashlight = v; Touch("flashlight"); }, "Switched on and off with F. With it off, enemies notice the player from half as far."));
             box.Add(Ui.SliderRow("Jump height", p.jumpHeight, 0.2f, 5, v => { p.jumpHeight = v; Touch("jump"); }, 1.1f));
             box.Add(Ui.Text("Fighting", "sub-title"));
             box.Add(Ui.SliderRow("Health", p.health, 1, 1000, v => { p.health = v; Touch("health"); }, 100));
@@ -215,7 +216,7 @@ namespace StoryMaker.UI
             Block("Looking around", "Right-drag", "Look", "WASD / QE", "Fly while holding right mouse (Shift = faster)", "Middle-drag", "Slide sideways", "Scroll", "Zoom", "Alt + drag", "Orbit", "F", "Focus on the selection");
             Block("Editing", "Q W E R", "Select, move, rotate, resize", "Click / Shift", "Select / add to selection", "Double-click", "Select one part inside a group", "Drag a box", "Select several (Select tool)", "G / X / H", "Snapping / directions / helpers", "T", "See inside: hide roofs", "Ctrl + D", "Duplicate", "Ctrl + C / V", "Copy / paste (also between stories)", "Ctrl + G", "Group (Ctrl + Shift + G to ungroup)", "Del", "Delete", "Ctrl + Z / Y", "Undo / redo", "Page Up / Down", "Raise / lower", "End", "Drop to the ground");
             Block("Shaping the land", "L", "Start and stop", "Drag", "Use the brush", "1 to 7", "Pick a tool", "[ and ]", "Brush size", "Shift / Ctrl", "The opposite / smooth", "Esc", "Undo this stroke, or stop");
-            Block("Playing", "F5 / F6", "Play from the start / from here", "WASD, Shift, Space", "Walk, run, jump", "E", "Use", "V", "Switch first / third person", "Esc", "Pause, or back to the editor");
+            Block("Playing", "F5 / F6", "Play from the start / from here", "WASD, Shift, Space", "Walk, run, jump", "E", "Use", "F", "Flashlight, if you have one", "V", "Switch first / third person", "Esc", "Pause, or back to the editor");
             Block("Fighting", "Left / right mouse", "Attack / take aim", "1 to 9, Q", "Pick a weapon, or put it away", "R", "Reload");
             Block("Recording a camera", "R", "Start and stop", "Mouse, WASD", "Look, move", "E / Q", "Up / down", "Scroll", "Zoom", "Shift / C", "Fast / slow", "Esc", "Leave without saving");
             Block("Recording a prop", "R", "Start and stop", "W / S, A / D", "Drive: go, steer", "WASD, E / Q", "Fly: move, up / down", "Right mouse", "Fly: hold to turn it", "Shift / C", "Fast / slow", "Esc", "Leave without saving");

@@ -72,6 +72,7 @@ namespace StoryMaker
         public static bool Reload => Down(Key.R) || Pad != null && Pad.buttonEast.wasPressedThisFrame;
         public static bool NextWeapon => Down(Key.Q) || Pad != null && Pad.buttonNorth.wasPressedThisFrame;
 
+        public static bool Torch => Down(Key.F) || Pad != null && Pad.dpad.up.wasPressedThisFrame;
         public static bool SwapView => Down(Key.V) || Pad != null && Pad.rightStickButton.wasPressedThisFrame;
         public static bool Pause => Down(Key.Escape) || Pad != null && Pad.startButton.wasPressedThisFrame;
 

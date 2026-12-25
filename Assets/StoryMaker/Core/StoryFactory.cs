@@ -5,7 +5,7 @@ using static StoryMaker.Make;
 namespace StoryMaker
 {
     /// <summary>Starting points for new stories.</summary>
-    public static class StoryFactory
+    public static partial class StoryFactory
     {
         public static Story Blank()
         {

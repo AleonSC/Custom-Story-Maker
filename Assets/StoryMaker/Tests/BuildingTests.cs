@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
@@ -139,6 +140,37 @@ namespace StoryMaker.Tests
             {
                 var parts = SetPieces.All.Find(p => p.name == name).build();
                 Assert.AreEqual(glows, parts.Exists(o => o.shape != null && o.shape.surface.glow > 0), name + " glows"); Assert.AreEqual(smokes, parts.Exists(o => o.effect != null && o.effect.effect == "Thin smoke"), name + " smokes");
+            }
+        }
+
+        [Test]
+        public void HauntedHouseCanBeWalkedThrough()
+        {
+            var sc = StoryFactory.Horror().StartScene; Assert.AreEqual("Storm", sc.env.weather);
+            var boxes = Solids(sc.objects.FindAll(o => o.shape == null || o.shape.shape != "Door frame"));      // those are open in the middle; the walls beside them count
+            // Up the path, then into every room, and round the back from the nursery to the bedroom.
+            foreach (var way in new[] {
+                new[] { (0f, 21.6f), (0, 6.2f), (0.25f, 5.2f), (0.25f, 3), (0, 0) }, new[] { (0f, 4.4f), (-3, 4.4f), (-4.9f, 2.7f), (-7.3f, 2.1f), (-7.3f, 0) }, new[] { (0f, 4.4f), (3.3f, 4.6f), (3.4f, 2.4f), (7.3f, 2.2f), (7.3f, 0) },
+                new[] { (0f, 0f), (-5.6f, 0), (-5.6f, -4), (-7.3f, -4.3f) }, new[] { (0f, 0f), (-1.6f, 0), (-1.6f, -4.7f) }, new[] { (0f, 0f), (2.3f, 0), (2.3f, -5.1f), (5.2f, -5.1f), (6.2f, -4.6f), (6.7f, -2.6f), (6.7f, 0) } }) Walks(boxes, way, 0.3f);
+            // She walks the same rooms.
+            var she = sc.objects.Find(o => o.name == "The pale woman"); var steps = she.actor.patrol.ConvertAll(id => sc.Find(id).pos); Assert.AreEqual(11, steps.Count);
+            foreach (var at in steps) Walks(boxes, new[] { (at.x, at.z), (at.x, at.z) }, 0.3f);
+        }
+
+        static List<(string name, Vector3 min, Vector3 max)> Solids(List<SceneObject> objects) => objects.Where(o => o.shape != null && o.shape.solid).Select(o =>
+        {
+            var at = Xf.World(objects, o); var v = ShapeLibrary.Get(o.shape.shape).Mesh.v.ConvertAll(at.Point);
+            return (o.name, new Vector3(v.Min(q => q.x), v.Min(q => q.y), v.Min(q => q.z)), new Vector3(v.Max(q => q.x), v.Max(q => q.y), v.Max(q => q.z)));
+        }).ToList();
+
+        /// <summary>Nothing solid between knee and head height along a path.</summary>
+        static void Walks(List<(string name, Vector3 min, Vector3 max)> boxes, (float x, float z)[] way, float wide)
+        {
+            for (int i = 0; i + 1 < way.Length; i++) for (float t = 0; t <= 1; t += 0.02f)
+            {
+                float x = Mathf.Lerp(way[i].x, way[i + 1].x, t), z = Mathf.Lerp(way[i].z, way[i + 1].z, t);
+                var hit = boxes.Find(b => b.max.y > 0.5f && b.min.y < 1.9f && x > b.min.x - wide && x < b.max.x + wide && z > b.min.z - wide && z < b.max.z + wide);
+                Assert.IsNull(hit.name, "Blocked at " + x + ", " + z + " by " + hit.name);
             }
         }
 

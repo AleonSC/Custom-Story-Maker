@@ -183,6 +183,7 @@ namespace StoryMaker
                 Opt("do", "Do", "Get in", "Get out"), A(ArgKind.Object, "what", "Car").When("do", "Get in")));
             l.Add(D("Player", "controls", "Lock controls", "Controls: {state}", "",
                 Opt("state", "Player controls", "Locked", "Unlocked")));
+            l.Add(D("Player", "flashlight", "Flashlight", "Flashlight: {state}", "\"On\" also gives them one if they had none. They switch it themselves with F.", Opt("state", "Flashlight", "On", "Off", "Taken away")));
             l.Add(D("Player", "view", "Change view", "View: {view}", "", Opt("view", "View", "Third person", "First person")));
             l.Add(D("Player", "give", "Give item", "Give {count} x {item}", "", A(ArgKind.Item, "item", "Item"), Num("count", "Count", 1, 1, 99)));
             l.Add(D("Player", "take", "Take item", "Take {count} x {item}", "", A(ArgKind.Item, "item", "Item"), Num("count", "Count", 1, 1, 99)));

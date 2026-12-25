@@ -207,7 +207,7 @@ namespace StoryMaker
 
         void IMenuHost.Create(string template)
         {
-            var s = template == "sample" ? StoryFactory.Sample() : StoryFactory.Blank();
+            var s = template == "sample" ? StoryFactory.Sample() : template == "horror" ? StoryFactory.Horror() : StoryFactory.Blank();
             StoryStore.Save(s);
             OpenEditor(s);
         }

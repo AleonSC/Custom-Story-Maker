@@ -74,6 +74,38 @@ namespace StoryMaker.Tests
             Assert.AreEqual(ending, h.ending);
         }
 
+        [TestCase("Morning")]
+        [TestCase("The Long Road")]
+        [TestCase("Lullaby")]
+        [TestCase("Hide and Seek")]
+        public void HorrorStoryReachesEveryEnding(string ending)
+        {
+            var s = StoryJson.LoadStory(StoryJson.ToJson(StoryFactory.Horror())); var h = new FakeHost(s); bool Awake() => h.runner.Var(s.variables.Find(v => v.name == "She is awake").id) == "yes";
+            h.pick = choices => Mathf.Max(0, choices.FindIndex(c => c == "Ten to three" || c == "Hide" || c == (ending == "Morning" ? "Wait here" : "Go to the house")));
+            h.runner.EnterScene(s.StartScene); h.Run(12);
+            Assert.IsFalse(h.Use("Try the front door", 1), "Still outside");
+            h.Use("The car", 15);
+            if (ending != "Morning")
+            {
+                h.runner.AreaEntered(h.Trigger("The door shuts"), ActionCatalog.Player); h.Run(15);
+                Assert.IsFalse(h.Use("The car", 1), "Too late for the car");
+                h.Use("Answer the phone"); h.Use("Try the front door", 3); h.Use("The doll in the bath"); h.Use("The crib", 3); h.Use("The wardrobe", 3);
+                h.runner.Hurt(ActionCatalog.Player, 5, ""); h.Run(5); Assert.IsFalse(h.log.Contains("defeated " + ActionCatalog.Player), "Asleep");
+                Assert.IsFalse(h.runner.Ended || Awake());
+                h.Use("The safe", 10); Assert.IsTrue(Awake() && !h.runner.Ended); Assert.IsFalse(h.Use("The safe", 1), "Only opens once");
+                h.Use(ending == "Lullaby" ? "The crib" : ending == "Hide and Seek" ? "The wardrobe" : "Try the front door", 20);
+            }
+            Assert.AreEqual(ending, h.ending);
+        }
+
+        [Test]
+        public void BeingCaughtInTheHorrorStoryIsTheEndOfYou()
+        {
+            var s = StoryFactory.Horror(); var h = new FakeHost(s); h.pick = choices => Mathf.Max(0, choices.IndexOf("Ten to three")); h.runner.EnterScene(s.StartScene);
+            h.runner.AreaEntered(h.Trigger("The door shuts"), ActionCatalog.Player); h.Run(10); h.Use("The safe", 10);
+            h.runner.Hurt(ActionCatalog.Player, 5, ""); h.Run(5); Assert.IsTrue(h.log.Contains("defeated " + ActionCatalog.Player));
+        }
+
         static (FakeHost host, string variable) Start(params StoryAction[] actions)
         {
             var s = StoryFactory.Blank();
@@ -182,7 +214,7 @@ namespace StoryMaker.Tests
         [Test]
         public void NewStoriesHaveNoErrors()
         {
-            foreach (var s in new[] { StoryFactory.Blank(), StoryFactory.Sample() })
+            foreach (var s in new[] { StoryFactory.Blank(), StoryFactory.Sample(), StoryFactory.Horror() })
                 Assert.IsEmpty(StoryValidator.Check(s).Where(i => i.level == IssueLevel.Error).Select(i => i.message));
         }
 
